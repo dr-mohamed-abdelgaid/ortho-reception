@@ -116,6 +116,24 @@
           </div>
         </section>
 
+        <!-- X-ray / Imaging Photos -->
+        <section class="card">
+          <div class="section-head">
+            <label>صور الأشعة <span class="hint-inline" id="draftPhotosCount"></span></label>
+          </div>
+          <div class="photo-actions">
+            <label class="photo-btn camera-btn">
+              <span>📷 تصوير بالكاميرا</span>
+              <input type="file" id="photoCameraInput" accept="image/*" capture="environment" hidden />
+            </label>
+            <label class="photo-btn gallery-btn">
+              <span>🖼️ اختيار من المعرض</span>
+              <input type="file" id="photoGalleryInput" accept="image/*" multiple hidden />
+            </label>
+          </div>
+          <div id="draftPhotosGrid" class="photos-grid"></div>
+        </section>
+
         <!-- Required Consultations -->
         <section class="card">
           <div class="section-head">
@@ -222,6 +240,21 @@
         <button type="button" class="text-btn danger" id="clearAllBtn">بدء شيفت جديد (مسح الكل)</button>
       </div>
     </section>
+  </div>
+
+  <!-- Fullscreen Photo Lightbox -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="عرض صورة الأشعة">
+    <div class="lightbox-top">
+      <span id="lightboxTitle" class="lightbox-title"></span>
+      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="إغلاق">×</button>
+    </div>
+    <div class="lightbox-body">
+      <img id="lightboxImg" src="" alt="صورة أشعة" />
+    </div>
+    <div class="lightbox-bar">
+      <button type="button" class="lightbox-btn" id="lightboxShareBtn">مشاركة / واتساب</button>
+      <a id="lightboxDownloadBtn" class="lightbox-btn" download="xray.jpg">تنزيل</a>
+    </div>
   </div>
 
   <!-- Toast Notification -->

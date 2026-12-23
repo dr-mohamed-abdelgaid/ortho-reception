@@ -4,6 +4,8 @@
   const STORAGE_KEY = "ortho_reception_patients_v1";
   const CUSTOM_KEY = "ortho_reception_custom_chips_v1";
   const THEME_KEY = "ortho_reception_theme_v1";
+  const IMAGE_DB_NAME = "ortho_reception_images_v1";
+  const IMAGE_STORE_NAME = "images";
 
   const BUILDER_OPTIONS = {
     side: ["Rt", "Lt", "Bilat"],
@@ -59,6 +61,9 @@
   let builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
   let selectedImaging = new Set(["X-ray AP/Lat"]);
   let selectedConsults = new Set();
+  let draftImages = []; // [{ id, dataUrl }]
+  let removedImageIds = new Set();
+  let lightboxState = { dataUrl: "", filename: "xray.jpg", text: "" };
   let recognition = null;
   let activeMicBtn = null;
 
@@ -83,6 +88,16 @@
   const clearFractureChipsBtn = el("clearFractureChipsBtn");
   const imagingChips = el("imagingChips");
   const consultChips = el("consultChips");
+  const photoCameraInput = el("photoCameraInput");
+  const photoGalleryInput = el("photoGalleryInput");
+  const draftPhotosGrid = el("draftPhotosGrid");
+  const draftPhotosCount = el("draftPhotosCount");
+  const lightbox = el("lightbox");
+  const lightboxImg = el("lightboxImg");
+  const lightboxTitle = el("lightboxTitle");
+  const lightboxClose = el("lightboxClose");
+  const lightboxShareBtn = el("lightboxShareBtn");
+  const lightboxDownloadBtn = el("lightboxDownloadBtn");
   const notePresets = el("notePresets");
   const specialNotes = el("specialNotes");
   const urgentToggle = el("urgentToggle");
@@ -115,6 +130,199 @@
   function saveCustomChips() {
     localStorage.setItem(CUSTOM_KEY, JSON.stringify(customChips));
   }
+
+  // IndexedDB helpers for X-ray photos (avoids 5MB localStorage limit)
+  function openImageDb() {
+    return new Promise((resolve, reject) => {
+      if (!("indexedDB" in window)) return reject(new Error("no idb"));
+      const req = indexedDB.open(IMAGE_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IMAGE_STORE_NAME)) {
+          db.createObjectStore(IMAGE_STORE_NAME, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function idbPutImage(id, dataUrl) {
+    const db = await openImageDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(IMAGE_STORE_NAME, "readwrite");
+      tx.objectStore(IMAGE_STORE_NAME).put({ id, dataUrl });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function idbGetImage(id) {
+    try {
+      const db = await openImageDb();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(IMAGE_STORE_NAME, "readonly");
+        const req = tx.objectStore(IMAGE_STORE_NAME).get(id);
+        req.onsuccess = () => resolve(req.result?.dataUrl || null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function idbDeleteImage(id) {
+    try {
+      const db = await openImageDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IMAGE_STORE_NAME, "readwrite");
+        tx.objectStore(IMAGE_STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {}
+  }
+
+  async function idbClearImages() {
+    try {
+      const db = await openImageDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IMAGE_STORE_NAME, "readwrite");
+        tx.objectStore(IMAGE_STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {}
+  }
+
+  function compressImage(file, maxDim = 1400, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function renderDraftPhotos() {
+    draftPhotosGrid.innerHTML = "";
+    draftPhotosCount.textContent = draftImages.length ? `(${draftImages.length})` : "";
+    draftImages.forEach((imgObj, idx) => {
+      const wrap = document.createElement("div");
+      wrap.className = "photo-thumb";
+      const img = document.createElement("img");
+      img.src = imgObj.dataUrl;
+      img.alt = `صورة أشعة ${idx + 1}`;
+      img.addEventListener("click", () => {
+        openLightbox(imgObj.dataUrl, `صورة أشعة #${idx + 1}`, `xray-${idx + 1}.jpg`, "");
+      });
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "photo-remove";
+      rm.textContent = "×";
+      rm.setAttribute("aria-label", "حذف الصورة");
+      rm.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const [removed] = draftImages.splice(idx, 1);
+        if (removed && removed.persisted) removedImageIds.add(removed.id);
+        renderDraftPhotos();
+      });
+      wrap.appendChild(img);
+      wrap.appendChild(rm);
+      draftPhotosGrid.appendChild(wrap);
+    });
+  }
+
+  async function handlePhotoFiles(fileList) {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    showToast("جاري تجهيز وحفظ الصورة...");
+    for (const file of files) {
+      try {
+        const dataUrl = await compressImage(file);
+        const id = "img_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        draftImages.push({ id, dataUrl, persisted: false });
+      } catch {
+        showToast("تعذّر قراءة إحدى الصور");
+      }
+    }
+    renderDraftPhotos();
+    showToast(`تمت إضافة ${files.length} صورة ✓`);
+  }
+
+  photoCameraInput.addEventListener("change", (e) => {
+    handlePhotoFiles(e.target.files);
+    e.target.value = "";
+  });
+
+  photoGalleryInput.addEventListener("change", (e) => {
+    handlePhotoFiles(e.target.files);
+    e.target.value = "";
+  });
+
+  // Lightbox
+  function openLightbox(dataUrl, title, filename, shareText) {
+    lightboxState = { dataUrl, filename: filename || "xray.jpg", text: shareText || "" };
+    lightboxImg.src = dataUrl;
+    lightboxTitle.textContent = title || "صورة الأشعة";
+    lightboxDownloadBtn.href = dataUrl;
+    lightboxDownloadBtn.download = lightboxState.filename;
+    lightbox.classList.remove("hidden");
+  }
+
+  function closeLightbox() {
+    lightbox.classList.add("hidden");
+    lightboxImg.src = "";
+  }
+
+  lightboxClose.addEventListener("click", closeLightbox);
+  lightbox.addEventListener("click", (e) => {
+    if (e.target === lightbox) closeLightbox();
+  });
+
+  async function dataUrlToFile(dataUrl, filename) {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    return new File([blob], filename, { type: blob.type || "image/jpeg" });
+  }
+
+  lightboxShareBtn.addEventListener("click", async () => {
+    try {
+      const file = await dataUrlToFile(lightboxState.dataUrl, lightboxState.filename);
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          text: lightboxState.text || undefined
+        });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+    showToast("نزّل الصورة وأرسلها من واتساب مباشرة");
+  });
 
   function showToast(msg) {
     toast.textContent = msg;
@@ -369,6 +577,9 @@
     builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
     selectedImaging = new Set(["X-ray AP/Lat"]);
     selectedConsults = new Set();
+    draftImages = [];
+    removedImageIds = new Set();
+    renderDraftPhotos();
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
     renderSelectableChips(consultChips, "consults", selectedConsults);
@@ -380,7 +591,7 @@
   });
 
   // Save Patient
-  function handleSavePatient() {
+  async function handleSavePatient() {
     const name = patientName.value.trim();
     if (!name) {
       patientName.focus();
@@ -392,6 +603,24 @@
     const fracture = fractureComment.value.trim();
     const notes = specialNotes.value.trim();
     const urgent = urgentToggle.checked;
+
+    // Persist new draft photos into IndexedDB
+    const savedImageIds = [];
+    for (const imgObj of draftImages) {
+      if (!imgObj.persisted) {
+        try {
+          await idbPutImage(imgObj.id, imgObj.dataUrl);
+        } catch {
+          showToast("تعذّر حفظ إحدى الصور محلياً");
+          continue;
+        }
+      }
+      savedImageIds.push(imgObj.id);
+    }
+
+    for (const oldId of removedImageIds) {
+      await idbDeleteImage(oldId);
+    }
 
     if (editingId) {
       const existing = patients.find((p) => p.id === editingId);
@@ -405,6 +634,7 @@
         existing.consults = [...selectedConsults].map((n) => ({ name: n, done: !!oldConDone.get(n) }));
         existing.notes = notes;
         existing.urgent = urgent;
+        existing.imageIds = savedImageIds;
         savePatients();
         resetForm();
         showToast("تم تحديث بيانات المريض ✓");
@@ -420,6 +650,7 @@
       fracture,
       imaging: [...selectedImaging].map((n) => ({ name: n, done: false })),
       consults: [...selectedConsults].map((n) => ({ name: n, done: false })),
+      imageIds: savedImageIds,
       notes,
       urgent,
       createdAt: new Date().toISOString()
@@ -531,6 +762,13 @@
         ? `<div class="p-notes"><strong>ملاحظات:</strong> ${escapeHtml(p.notes)}</div>`
         : "";
 
+      const photosHtml = (p.imageIds || []).length
+        ? `<div class="p-section">
+             <div class="p-section-label">صور الأشعة (${p.imageIds.length}):</div>
+             <div class="photos-grid" data-photos-for="${p.id}"></div>
+           </div>`
+        : "";
+
       card.innerHTML = `
         <div class="p-head">
           <div class="p-title">
@@ -543,6 +781,7 @@
         </div>
         ${fractureHtml}
         ${imagingHtml}
+        ${photosHtml}
         ${consultsHtml}
         ${notesHtml}
         <div class="p-actions">
@@ -553,6 +792,25 @@
         </div>
       `;
       patientList.appendChild(card);
+
+      if ((p.imageIds || []).length) {
+        const grid = card.querySelector(`[data-photos-for="${p.id}"]`);
+        const shareText = formatPatientBlock(p, idx + 1);
+        p.imageIds.forEach(async (imgId, pi) => {
+          const dataUrl = await idbGetImage(imgId);
+          if (!dataUrl || !grid.isConnected) return;
+          const wrap = document.createElement("div");
+          wrap.className = "photo-thumb";
+          const img = document.createElement("img");
+          img.src = dataUrl;
+          img.alt = `أشعة ${p.name} ${pi + 1}`;
+          wrap.appendChild(img);
+          wrap.addEventListener("click", () => {
+            openLightbox(dataUrl, `${p.name} — صورة ${pi + 1}`, `xray-${p.name}-${pi + 1}.jpg`, shareText);
+          });
+          grid.appendChild(wrap);
+        });
+      }
     });
   }
 
@@ -582,6 +840,7 @@
       startEdit(patient);
     } else if (action === "delete") {
       if (confirm(`هل أنت متأكد من حذف حالة "${patient.name}"؟`)) {
+        (patient.imageIds || []).forEach((imgId) => idbDeleteImage(imgId));
         patients = patients.filter((p) => p.id !== id);
         savePatients();
         renderList();
@@ -590,7 +849,7 @@
     }
   });
 
-  function startEdit(p) {
+  async function startEdit(p) {
     editingId = p.id;
     editPatientName.textContent = p.name;
     editBanner.classList.remove("hidden");
@@ -603,6 +862,13 @@
     builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
     selectedImaging = new Set((p.imaging || []).map((i) => i.name));
     selectedConsults = new Set((p.consults || []).map((c) => c.name));
+    draftImages = [];
+    removedImageIds = new Set();
+    for (const imgId of p.imageIds || []) {
+      const dataUrl = await idbGetImage(imgId);
+      if (dataUrl) draftImages.push({ id: imgId, dataUrl, persisted: true });
+    }
+    renderDraftPhotos();
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
     renderSelectableChips(consultChips, "consults", selectedConsults);
@@ -752,6 +1018,7 @@
     if (!patients.length) return;
     if (confirm("هل تريد مسح جميع حالات اليوم وبدء شيفت جديد؟\n(يفضّل نسخ التقرير للواتساب أو حفظ نسخة احتياطية أولاً)")) {
       patients = [];
+      idbClearImages();
       savePatients();
       renderList();
       showToast("تم مسح القائمة — شيفت جديد موفق!");

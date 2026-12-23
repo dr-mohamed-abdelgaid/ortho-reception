@@ -1,4 +1,4 @@
-const CACHE_NAME = "ortho-reception-v3";
+const CACHE_NAME = "ortho-reception-v4";
 const ASSETS = [
   "./",
   "./index.html",
