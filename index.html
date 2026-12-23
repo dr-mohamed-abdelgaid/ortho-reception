@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="استقبال عظام" />
+  <title>استقبال العظام — تسجيل سريع</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </div>
+        <div>
+          <h1>استقبال العظام</h1>
+          <p class="subtitle" id="shiftSubtitle">تسجيل سريع لحالات اليوم</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="themeToggle" title="تبديل الوضع الليلي" aria-label="تبديل الوضع الليلي">
+          <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>
+          </svg>
+          <svg id="themeIconSun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Mode Tabs -->
+    <nav class="mode-tabs" role="tablist" aria-label="التنقل الرئيسي">
+      <button type="button" class="tab-btn active" id="tabAdd" role="tab" aria-selected="true" data-view="addView">
+        <span>+ حالة جديدة</span>
+      </button>
+      <button type="button" class="tab-btn" id="tabList" role="tab" aria-selected="false" data-view="listView">
+        <span>قائمة الحالات</span>
+        <span class="badge" id="patientCountBadge">0</span>
+      </button>
+    </nav>
+
+    <!-- VIEW 1: Quick Add / Edit Form -->
+    <main id="addView" class="view active">
+      <div id="editBanner" class="edit-banner hidden">
+        <span>أنت الآن تقوم بتعديل بيانات حالة: <strong id="editPatientName"></strong></span>
+        <button type="button" class="text-btn" id="cancelEditBtn">إلغاء التعديل</button>
+      </div>
+
+      <form id="patientForm" autocomplete="off" novalidate>
+        <!-- Basic Info -->
+        <section class="card">
+          <div class="row-2">
+            <div class="field field-name">
+              <label for="patientName">الاسم <span class="req">*</span></label>
+              <input type="text" id="patientName" placeholder="مثال: أحمد محمد علي" required enterkeyhint="next" />
+            </div>
+            <div class="field field-age">
+              <label for="patientAge">السن</label>
+              <input type="number" id="patientAge" inputmode="numeric" min="0" max="125" placeholder="سنة" enterkeyhint="next" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Fracture Comment Builder -->
+        <section class="card">
+          <div class="section-head">
+            <label for="fractureComment">كومنت على الكسر</label>
+            <div class="head-actions">
+              <button type="button" class="mini-btn" id="clearFractureChipsBtn">مسح الاختيارات</button>
+              <button type="button" class="mic-btn" data-target="fractureComment" title="إملاء صوتي" aria-label="إملاء صوتي لكومنت الكسر">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="chip-group-label">الجانب</div>
+          <div class="chip-row" data-builder="side" dir="ltr"></div>
+
+          <div class="chip-group-label">النوع</div>
+          <div class="chip-row" data-builder="type" dir="ltr"></div>
+
+          <div class="chip-group-label">المكان</div>
+          <div class="chip-row" data-builder="site" dir="ltr"></div>
+
+          <div class="chip-group-label">وصف سريع</div>
+          <div class="chip-row" data-builder="desc" dir="ltr"></div>
+
+          <textarea id="fractureComment" rows="2" placeholder="اختر من الأزرار بالأعلى أو اكتب / املي وصف الكسر..."></textarea>
+        </section>
+
+        <!-- Required Imaging -->
+        <section class="card">
+          <div class="section-head">
+            <label>الأشعات المطلوبة</label>
+            <button type="button" class="mini-btn add-custom-btn" data-kind="imaging">+ إضافة أشعة</button>
+          </div>
+          <div class="chip-row" id="imagingChips" dir="auto"></div>
+          <div class="custom-adder hidden" id="imagingAdder">
+            <input type="text" id="imagingCustomInput" placeholder="اكتب اسم الأشعة..." enterkeyhint="done" />
+            <button type="button" class="btn-secondary" id="imagingCustomAddBtn">إضافة</button>
+          </div>
+        </section>
+
+        <!-- Required Consultations -->
+        <section class="card">
+          <div class="section-head">
+            <label>العروض المطلوبة</label>
+            <button type="button" class="mini-btn add-custom-btn" data-kind="consults">+ إضافة عرض</button>
+          </div>
+          <div class="chip-row" id="consultChips"></div>
+          <div class="custom-adder hidden" id="consultsAdder">
+            <input type="text" id="consultsCustomInput" placeholder="اكتب التخصص..." enterkeyhint="done" />
+            <button type="button" class="btn-secondary" id="consultsCustomAddBtn">إضافة</button>
+          </div>
+        </section>
+
+        <!-- Special Notes -->
+        <section class="card">
+          <div class="section-head">
+            <label for="specialNotes">ملاحظات خاصة</label>
+            <button type="button" class="mic-btn" data-target="specialNotes" title="إملاء صوتي" aria-label="إملاء صوتي للملاحظات">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+              </svg>
+            </button>
+          </div>
+          <div class="chip-row" id="notePresets"></div>
+          <textarea id="specialNotes" rows="2" placeholder="أي ملاحظات مهمة: صائم للعمليات، تحضير دم، حالة عاجلة..."></textarea>
+        </section>
+
+        <!-- Priority Toggle -->
+        <section class="card compact-card">
+          <label class="toggle-row" for="urgentToggle">
+            <div>
+              <strong>حالة عاجلة / أولوية قصوى</strong>
+              <p class="hint">تميّز الحالة في أعلى القائمة وفي رسالة التسليم</p>
+            </div>
+            <input type="checkbox" id="urgentToggle" class="switch-input" />
+            <span class="switch-ui" aria-hidden="true"></span>
+          </label>
+        </section>
+
+        <!-- Spacer for sticky bottom save bar -->
+        <div class="bottom-spacer"></div>
+      </form>
+
+      <!-- Sticky Save Bar -->
+      <div class="sticky-bar">
+        <button type="button" class="btn-primary" id="savePatientBtn">
+          <span id="saveBtnLabel">حفظ المريض</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- VIEW 2: Patients List & Handover -->
+    <section id="listView" class="view">
+      <!-- Quick Actions Bar -->
+      <div class="export-bar">
+        <button type="button" class="export-btn whatsapp-btn" id="sendWhatsAppBtn">
+          إرسال واتساب
+        </button>
+        <button type="button" class="export-btn primary-soft" id="copyWhatsAppBtn">
+          نسخ التقرير
+        </button>
+        <button type="button" class="export-btn" id="exportCsvBtn">
+          Excel
+        </button>
+        <button type="button" class="export-btn" id="printBtn">
+          طباعة
+        </button>
+      </div>
+
+      <!-- Search & Filter -->
+      <div class="list-controls">
+        <input type="search" id="searchInput" placeholder="بحث بالاسم أو الكسر أو الأشعة..." />
+        <div class="filter-pills">
+          <button type="button" class="pill active" data-filter="all">الكل (<span id="countAll">0</span>)</button>
+          <button type="button" class="pill" data-filter="urgent">عاجل (<span id="countUrgent">0</span>)</button>
+          <button type="button" class="pill" data-filter="pending">أشعات/عروض معلّقة (<span id="countPending">0</span>)</button>
+        </div>
+      </div>
+
+      <!-- Print-only Header -->
+      <div class="print-header">
+        <h2>تقرير حالات استقبال العظام</h2>
+        <p id="printMeta"></p>
+      </div>
+
+      <!-- Cards Container -->
+      <div id="patientList" class="patient-list"></div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="empty-state hidden">
+        <div class="empty-icon">📋</div>
+        <h3>لا توجد حالات مسجّلة حتى الآن</h3>
+        <p>اضغط على "+ حالة جديدة" لبدء تسجيل مرضى الاستقبال في ثوانٍ.</p>
+      </div>
+
+      <!-- Backup & Reset Controls -->
+      <div class="footer-tools">
+        <button type="button" class="text-btn" id="exportJsonBtn">نسخة احتياطية (JSON)</button>
+        <label class="text-btn file-label">
+          استيراد نسخة
+          <input type="file" id="importJsonInput" accept="application/json" hidden />
+        </label>
+        <button type="button" class="text-btn danger" id="clearAllBtn">بدء شيفت جديد (مسح الكل)</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
