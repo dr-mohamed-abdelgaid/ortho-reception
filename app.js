@@ -833,7 +833,7 @@
       savePatients();
       renderList();
     } else if (action === "wa-one") {
-      openWhatsApp(formatPatientBlock(patient, 1));
+      sharePatientOnWhatsApp(patient, 1);
     } else if (action === "copy-one") {
       copyText(formatPatientBlock(patient, 1), "تم نسخ بيانات الحالة ✓");
     } else if (action === "edit") {
@@ -891,6 +891,9 @@
       lines.push(`🩺 *العروض:* ${list}`);
     }
     if (p.notes) lines.push(`📝 *ملاحظات:* ${p.notes}`);
+    if ((p.imageIds || []).length) {
+      lines.push(`📎 *صور الأشعة المرفقة:* ${p.imageIds.length}`);
+    }
     return lines.join("\n");
   }
 
@@ -910,6 +913,69 @@
   function openWhatsApp(text) {
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  async function collectImageFilesForPatients(list) {
+    const files = [];
+    for (let pi = 0; pi < list.length; pi++) {
+      const p = list[pi];
+      const ids = p.imageIds || [];
+      for (let ii = 0; ii < ids.length; ii++) {
+        const dataUrl = await idbGetImage(ids[ii]);
+        if (!dataUrl) continue;
+        const safeName = (p.name || `case-${pi + 1}`).replace(/[^\u0600-\u06FF\w-]+/g, "_");
+        const file = await dataUrlToFile(dataUrl, `${safeName}-xray-${ii + 1}.jpg`);
+        files.push(file);
+      }
+    }
+    return files;
+  }
+
+  async function shareWithPhotosAndText(files, text) {
+    // Copy text quietly as a safety net (some WhatsApp versions drop text when sharing multiple images)
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+    } catch {}
+
+    if (files.length && navigator.canShare && navigator.canShare({ files })) {
+      try {
+        await navigator.share({ files, text });
+        return true;
+      } catch (err) {
+        if (err && err.name === "AbortError") return true;
+      }
+    }
+    openWhatsApp(text);
+    if (files.length) {
+      showToast("المتصفح لا يدعم إرفاق الصور تلقائياً — فُتح واتساب بالنص فقط");
+    }
+    return false;
+  }
+
+  async function sharePatientOnWhatsApp(p, num) {
+    const text = formatPatientBlock(p, num);
+    const ids = p.imageIds || [];
+    if (!ids.length) {
+      openWhatsApp(text);
+      return;
+    }
+    showToast("جاري تجهيز الصور والتقرير للمشاركة...");
+    const files = await collectImageFilesForPatients([p]);
+    await shareWithPhotosAndText(files, text);
+  }
+
+  async function shareShiftOnWhatsApp(list) {
+    const text = buildShiftReport(list);
+    const totalImages = list.reduce((sum, p) => sum + ((p.imageIds || []).length), 0);
+    if (!totalImages) {
+      openWhatsApp(text);
+      return;
+    }
+    showToast(`جاري تجهيز التقرير مع ${totalImages} صورة...`);
+    const files = await collectImageFilesForPatients(list);
+    await shareWithPhotosAndText(files, text);
   }
 
   async function copyText(text, successMsg) {
@@ -935,7 +1001,7 @@
       showToast("لا توجد حالات للإرسال");
       return;
     }
-    openWhatsApp(buildShiftReport(list));
+    shareShiftOnWhatsApp(list);
   });
 
   el("copyWhatsAppBtn").addEventListener("click", () => {
