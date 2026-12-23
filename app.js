@@ -340,6 +340,15 @@
     });
   }
 
+  function formatDateEnglish(date = new Date()) {
+    return date.toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+      year: "numeric"
+    });
+  }
+
   function formatTime(iso) {
     try {
       return new Date(iso).toLocaleTimeString("ar-EG", {
@@ -875,24 +884,24 @@
     switchView("addView");
   }
 
-  // Formatting & Export
+  // Formatting & Export (English, no emojis)
   function formatPatientBlock(p, num) {
     const lines = [];
-    const urgentPrefix = p.urgent ? "🚨 *[عاجل]* " : "";
-    const ageText = p.age ? ` — ${p.age} سنة` : "";
-    lines.push(`${urgentPrefix}*${num}) ${p.name}*${ageText}`);
-    if (p.fracture) lines.push(`🦴 *الكسر:* ${p.fracture}`);
+    const ageText = p.age ? ` - ${p.age}y` : "";
+    const urgentTag = p.urgent ? " [URGENT]" : "";
+    lines.push(`*${num}) ${p.name}*${ageText}${urgentTag}`);
+    if (p.fracture) lines.push(`Dx: ${p.fracture}`);
     if ((p.imaging || []).length) {
-      const list = p.imaging.map((i) => (i.done ? `${i.name} ✅` : `${i.name} ⏳`)).join("، ");
-      lines.push(`🩻 *الأشعات:* ${list}`);
+      const list = p.imaging.map((i) => `${i.name} ${i.done ? "✓" : "○"}`).join(", ");
+      lines.push(`Imaging: ${list}`);
     }
     if ((p.consults || []).length) {
-      const list = p.consults.map((c) => (c.done ? `${c.name} ✅` : `${c.name} ⏳`)).join("، ");
-      lines.push(`🩺 *العروض:* ${list}`);
+      const list = p.consults.map((c) => `${c.name} ${c.done ? "✓" : "○"}`).join(", ");
+      lines.push(`Consults: ${list}`);
     }
-    if (p.notes) lines.push(`📝 *ملاحظات:* ${p.notes}`);
+    if (p.notes) lines.push(`Notes: ${p.notes}`);
     if ((p.imageIds || []).length) {
-      lines.push(`📎 *صور الأشعة المرفقة:* ${p.imageIds.length}`);
+      lines.push(`Photos: ${p.imageIds.length}`);
     }
     return lines.join("\n");
   }
@@ -901,10 +910,10 @@
     const urgentCount = list.filter((p) => p.urgent).length;
     const pendingCount = list.filter(hasPendingItems).length;
     const header = [
-      `📋 *تسليم استقبال العظام*`,
-      `📅 ${formatDateHeader()}`,
-      `👥 الإجمالي: *${list.length}* | 🚨 عاجل: *${urgentCount}* | ⏳ معلّق: *${pendingCount}*`,
-      "────────────────"
+      `*ORTHO RECEPTION HANDOVER*`,
+      `${formatDateEnglish()}`,
+      `Total: *${list.length}* | Urgent: *${urgentCount}* | Pending: *${pendingCount}*`,
+      "------------------------"
     ].join("\n");
     const body = list.map((p, idx) => formatPatientBlock(p, idx + 1)).join("\n\n");
     return `${header}\n\n${body}`;
