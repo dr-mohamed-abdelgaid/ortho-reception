@@ -61,6 +61,7 @@
   let builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
   let selectedImaging = new Set(["X-ray AP/Lat"]);
   let selectedConsults = new Set();
+  let selectedPlan = ""; // "" | "Emergency OR" | "Sunday List"
   let draftImages = []; // [{ id, dataUrl }]
   let removedImageIds = new Set();
   let lightboxState = { dataUrl: "", filename: "xray.jpg", text: "" };
@@ -109,6 +110,8 @@
   const emptyState = el("emptyState");
   const printMeta = el("printMeta");
   const countAll = el("countAll");
+  const countEmergency = el("countEmergency");
+  const countSunday = el("countSunday");
   const countUrgent = el("countUrgent");
   const countPending = el("countPending");
   const toast = el("toast");
@@ -484,6 +487,21 @@
     });
   }
 
+  // Case Plan Toggle Buttons
+  function renderPlanButtons() {
+    document.querySelectorAll("[data-plan]").forEach((btn) => {
+      btn.classList.toggle("selected", btn.dataset.plan === selectedPlan);
+    });
+  }
+
+  document.querySelectorAll("[data-plan]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const plan = btn.dataset.plan;
+      selectedPlan = selectedPlan === plan ? "" : plan;
+      renderPlanButtons();
+    });
+  });
+
   // Custom Chip Adders
   document.querySelectorAll(".add-custom-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -586,8 +604,10 @@
     builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
     selectedImaging = new Set(["X-ray AP/Lat"]);
     selectedConsults = new Set();
+    selectedPlan = "";
     draftImages = [];
     removedImageIds = new Set();
+    renderPlanButtons();
     renderDraftPhotos();
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
@@ -643,6 +663,7 @@
         existing.consults = [...selectedConsults].map((n) => ({ name: n, done: !!oldConDone.get(n) }));
         existing.notes = notes;
         existing.urgent = urgent;
+        existing.plan = selectedPlan;
         existing.imageIds = savedImageIds;
         savePatients();
         resetForm();
@@ -662,6 +683,7 @@
       imageIds: savedImageIds,
       notes,
       urgent,
+      plan: selectedPlan,
       createdAt: new Date().toISOString()
     };
 
@@ -687,10 +709,14 @@
 
   function updateCounts() {
     const total = patients.length;
+    const emergencyCount = patients.filter((p) => p.plan === "Emergency OR").length;
+    const sundayCount = patients.filter((p) => p.plan === "Sunday List").length;
     const urgentCount = patients.filter((p) => p.urgent).length;
     const pendingCount = patients.filter(hasPendingItems).length;
     patientCountBadge.textContent = total;
     countAll.textContent = total;
+    countEmergency.textContent = emergencyCount;
+    countSunday.textContent = sundayCount;
     countUrgent.textContent = urgentCount;
     countPending.textContent = pendingCount;
   }
@@ -710,6 +736,8 @@
     const q = searchInput.value.trim().toLowerCase();
     return patients
       .filter((p) => {
+        if (activeFilter === "emergency" && p.plan !== "Emergency OR") return false;
+        if (activeFilter === "sunday" && p.plan !== "Sunday List") return false;
         if (activeFilter === "urgent" && !p.urgent) return false;
         if (activeFilter === "pending" && !hasPendingItems(p)) return false;
         if (!q) return true;
@@ -717,6 +745,7 @@
           p.name,
           p.age,
           p.fracture,
+          p.plan || "",
           p.notes,
           ...(p.imaging || []).map((i) => i.name),
           ...(p.consults || []).map((c) => c.name)
@@ -785,6 +814,8 @@
             <span class="p-name">${escapeHtml(p.name)}</span>
             ${p.age ? `<span class="p-age">(${escapeHtml(p.age)} سنة)</span>` : ""}
             ${p.urgent ? `<span class="urgent-tag">عاجل</span>` : ""}
+            ${p.plan === "Emergency OR" ? `<span class="plan-tag emergency">عمليات طوارئ</span>` : ""}
+            ${p.plan === "Sunday List" ? `<span class="plan-tag sunday">ليست الأحد</span>` : ""}
           </div>
           <span class="p-time">${formatTime(p.createdAt)}</span>
         </div>
@@ -871,12 +902,14 @@
     builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
     selectedImaging = new Set((p.imaging || []).map((i) => i.name));
     selectedConsults = new Set((p.consults || []).map((c) => c.name));
+    selectedPlan = p.plan || "";
     draftImages = [];
     removedImageIds = new Set();
     for (const imgId of p.imageIds || []) {
       const dataUrl = await idbGetImage(imgId);
       if (dataUrl) draftImages.push({ id: imgId, dataUrl, persisted: true });
     }
+    renderPlanButtons();
     renderDraftPhotos();
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
@@ -891,6 +924,7 @@
     const urgentTag = p.urgent ? " [URGENT]" : "";
     lines.push(`*${num}) ${p.name}*${ageText}${urgentTag}`);
     if (p.fracture) lines.push(`Dx: ${p.fracture}`);
+    if (p.plan) lines.push(`Plan: ${p.plan}`);
     if ((p.imaging || []).length) {
       const list = p.imaging.map((i) => `${i.name} ${i.done ? "✓" : "○"}`).join(", ");
       lines.push(`Imaging: ${list}`);
@@ -1027,11 +1061,12 @@
       showToast("لا توجد حالات للتصدير");
       return;
     }
-    const headers = ["#", "الحالة", "الاسم", "السن", "الكسر", "الأشعات المطلوبة", "العروض المطلوبة", "ملاحظات خاصة", "وقت التسجيل"];
+    const headers = ["#", "الحالة", "الخطة", "الاسم", "السن", "الكسر", "الأشعات المطلوبة", "العروض المطلوبة", "ملاحظات خاصة", "وقت التسجيل"];
     const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = patients.map((p, i) => [
       i + 1,
       p.urgent ? "عاجل" : "عادي",
+      p.plan || "",
       p.name,
       p.age,
       p.fracture,

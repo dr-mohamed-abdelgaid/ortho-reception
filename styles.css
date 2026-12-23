@@ -357,6 +357,64 @@ textarea {
   border-style: dashed;
 }
 
+/* Plan Buttons (Emergency OR / Sunday List) */
+.plan-toggle-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.plan-btn {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.plan-btn:active {
+  transform: scale(0.97);
+}
+
+.plan-btn.emergency-btn.selected {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+.plan-btn.sunday-btn.selected {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #fff;
+}
+
+.plan-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.plan-tag.emergency {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.plan-tag.sunday {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+
+[data-theme="dark"] .plan-tag.sunday {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.2);
+}
+
 /* Custom Adder */
 .custom-adder {
   display: flex;
