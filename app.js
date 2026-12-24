@@ -5,6 +5,9 @@
   const CUSTOM_KEY = "ortho_reception_custom_chips_v1";
   const MEDS_KEY = "ortho_reception_meds_v1";
   const THEME_KEY = "ortho_reception_theme_v1";
+  const DELETED_KEY = "ortho_reception_deleted_v1";
+  const UPLOADED_IMGS_KEY = "ortho_reception_uploaded_imgs_v1";
+  const SETTINGS_TS_KEY = "ortho_reception_settings_ts_v1";
   const IMAGE_DB_NAME = "ortho_reception_images_v1";
   const IMAGE_STORE_NAME = "images";
 
@@ -91,12 +94,19 @@
   ];
 
   let patients = loadJson(STORAGE_KEY, []);
+  let pendingDeleted = loadJson(DELETED_KEY, {}); // { id: isoTimestamp }
+  let uploadedImageIds = new Set(loadJson(UPLOADED_IMGS_KEY, []));
   let customChips = loadJson(CUSTOM_KEY, { imaging: [], consults: [] });
   let medsList = loadJson(MEDS_KEY, null);
   if (!Array.isArray(medsList)) {
     medsList = [...DEFAULT_MEDS];
   }
   let manageMedsDelete = false;
+  let sbClient = null;
+  let sbUser = null;
+  let syncInProgress = false;
+  let syncTimer = null;
+  let lastSyncIso = "";
   let editingId = null;
   let activeFilter = "all";
   let builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
@@ -118,6 +128,23 @@
   const themeToggle = el("themeToggle");
   const themeIconMoon = el("themeIconMoon");
   const themeIconSun = el("themeIconSun");
+  const syncOpenBtn = el("syncOpenBtn");
+  const syncDot = el("syncDot");
+  const syncBtnLabel = el("syncBtnLabel");
+  const syncModal = el("syncModal");
+  const syncModalClose = el("syncModalClose");
+  const syncLoggedOutView = el("syncLoggedOutView");
+  const syncLoggedInView = el("syncLoggedInView");
+  const authEmail = el("authEmail");
+  const authPassword = el("authPassword");
+  const authMessage = el("authMessage");
+  const authSignInBtn = el("authSignInBtn");
+  const authSignUpBtn = el("authSignUpBtn");
+  const syncUserEmail = el("syncUserEmail");
+  const syncStateText = el("syncStateText");
+  const syncLastTime = el("syncLastTime");
+  const syncNowBtn = el("syncNowBtn");
+  const authSignOutBtn = el("authSignOutBtn");
   const tabAdd = el("tabAdd");
   const tabList = el("tabList");
   const addView = el("addView");
@@ -179,17 +206,38 @@
     }
   }
 
-  function savePatients() {
+  function savePatients(opts = {}) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(patients));
     updateCounts();
+    if (!opts.skipSync) scheduleSync();
   }
 
-  function saveCustomChips() {
+  function savePendingDeleted() {
+    localStorage.setItem(DELETED_KEY, JSON.stringify(pendingDeleted));
+  }
+
+  function saveUploadedImageIds() {
+    localStorage.setItem(UPLOADED_IMGS_KEY, JSON.stringify([...uploadedImageIds]));
+  }
+
+  function touchPatient(p) {
+    p.updatedAt = new Date().toISOString();
+  }
+
+  function saveCustomChips(opts = {}) {
     localStorage.setItem(CUSTOM_KEY, JSON.stringify(customChips));
+    if (!opts.skipSync) {
+      localStorage.setItem(SETTINGS_TS_KEY, new Date().toISOString());
+      scheduleSync();
+    }
   }
 
-  function saveMedsList() {
+  function saveMedsList(opts = {}) {
     localStorage.setItem(MEDS_KEY, JSON.stringify(medsList));
+    if (!opts.skipSync) {
+      localStorage.setItem(SETTINGS_TS_KEY, new Date().toISOString());
+      scheduleSync();
+    }
   }
 
   // IndexedDB helpers for X-ray photos (avoids 5MB localStorage limit)
@@ -823,6 +871,7 @@
         existing.roundChecks = existing.roundChecks || {};
         existing.postOpChecks = existing.postOpChecks || {};
         existing.imageIds = savedImageIds;
+        touchPatient(existing);
         savePatients();
         resetForm();
         showToast("تم تحديث بيانات المريض ✓");
@@ -850,7 +899,8 @@
       notes,
       urgent,
       plan: selectedPlan,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     };
 
     patients.unshift(newPatient);
@@ -1085,7 +1135,7 @@
         const grid = card.querySelector(`[data-photos-for="${p.id}"]`);
         const shareText = formatPatientBlock(p, idx + 1);
         p.imageIds.forEach(async (imgId, pi) => {
-          const dataUrl = await idbGetImage(imgId);
+          const dataUrl = await getImageWithRemoteFallback(imgId);
           if (!dataUrl || !grid.isConnected) return;
           const wrap = document.createElement("div");
           wrap.className = "photo-thumb";
@@ -1113,46 +1163,54 @@
     if (action === "toggle-img") {
       const idx = Number(btn.dataset.idx);
       patient.imaging[idx].done = !patient.imaging[idx].done;
+      touchPatient(patient);
       savePatients();
       renderList();
     } else if (action === "toggle-con") {
       const idx = Number(btn.dataset.idx);
       patient.consults[idx].done = !patient.consults[idx].done;
+      touchPatient(patient);
       savePatients();
       renderList();
     } else if (action === "toggle-lab") {
       const idx = Number(btn.dataset.idx);
       patient.labs[idx].done = !patient.labs[idx].done;
+      touchPatient(patient);
       savePatients();
       renderList();
     } else if (action === "toggle-round") {
       const day = btn.dataset.day;
       if (!patient.roundChecks) patient.roundChecks = {};
       patient.roundChecks[day] = !patient.roundChecks[day];
+      touchPatient(patient);
       savePatients();
       renderList();
     } else if (action === "toggle-postop") {
       const key = btn.dataset.key;
       if (!patient.postOpChecks) patient.postOpChecks = {};
       patient.postOpChecks[key] = !patient.postOpChecks[key];
+      touchPatient(patient);
       savePatients();
       renderList();
     } else if (action === "move-postop") {
       patient.plan = "Post-Op Ward";
       patient.postOpChecks = patient.postOpChecks || {};
       patient.discharged = false;
+      touchPatient(patient);
       savePatients();
       renderList();
       showToast("تم نقل الحالة لمتابعة القسم بعد العملية ✓");
     } else if (action === "discharge") {
       patient.discharged = true;
       patient.dischargedAt = new Date().toISOString();
+      touchPatient(patient);
       savePatients();
       renderList();
       showToast(`تم تسجيل خروج "${patient.name}" ✓`);
     } else if (action === "reopen") {
       patient.discharged = false;
       patient.dischargedAt = null;
+      touchPatient(patient);
       savePatients();
       renderList();
       showToast("تم إرجاع الحالة لمتابعة القسم");
@@ -1165,6 +1223,8 @@
     } else if (action === "delete") {
       if (confirm(`هل أنت متأكد من حذف حالة "${patient.name}"؟`)) {
         (patient.imageIds || []).forEach((imgId) => idbDeleteImage(imgId));
+        pendingDeleted[id] = new Date().toISOString();
+        savePendingDeleted();
         patients = patients.filter((p) => p.id !== id);
         savePatients();
         renderList();
@@ -1251,7 +1311,7 @@
       const p = list[pi];
       const ids = p.imageIds || [];
       for (let ii = 0; ii < ids.length; ii++) {
-        const dataUrl = await idbGetImage(ids[ii]);
+        const dataUrl = await getImageWithRemoteFallback(ids[ii]);
         if (!dataUrl) continue;
         const safeName = (p.name || `case-${pi + 1}`).replace(/[^\u0600-\u06FF\w-]+/g, "_");
         const file = await dataUrlToFile(dataUrl, `${safeName}-xray-${ii + 1}.jpg`);
@@ -1424,6 +1484,9 @@
   el("clearAllBtn").addEventListener("click", () => {
     if (!patients.length) return;
     if (confirm("هل تريد مسح جميع حالات اليوم وبدء شيفت جديد؟\n(يفضّل نسخ التقرير للواتساب أو حفظ نسخة احتياطية أولاً)")) {
+      const now = new Date().toISOString();
+      patients.forEach((p) => { pendingDeleted[p.id] = now; });
+      savePendingDeleted();
       patients = [];
       idbClearImages();
       savePatients();
@@ -1444,6 +1507,339 @@
     URL.revokeObjectURL(url);
   }
 
+  // =========================================================
+  // Supabase Cloud Sync (Offline-first, Auth + RLS + Storage)
+  // =========================================================
+  function setSyncUi(state, text) {
+    syncDot.className = "sync-dot";
+    if (state === "online") {
+      syncDot.classList.add("online");
+      syncBtnLabel.textContent = "متزامن";
+      syncStateText.textContent = text || "متصل ومتزامن";
+    } else if (state === "syncing") {
+      syncDot.classList.add("syncing");
+      syncBtnLabel.textContent = "مزامنة...";
+      syncStateText.textContent = text || "جاري المزامنة...";
+    } else if (state === "error") {
+      syncDot.classList.add("error");
+      syncBtnLabel.textContent = "مزامنة";
+      syncStateText.textContent = text || "تعذرت المزامنة (البيانات محفوظة محلياً)";
+    } else {
+      syncBtnLabel.textContent = sbUser ? "أوفلاين" : "ربط";
+      syncStateText.textContent = text || (sbUser ? "غير متصل بالإنترنت" : "غير مسجّل دخول");
+    }
+    syncLastTime.textContent = lastSyncIso ? formatTime(lastSyncIso) : "—";
+  }
+
+  function showAuthMsg(msg, isError = false) {
+    authMessage.textContent = msg;
+    authMessage.classList.toggle("error", isError);
+    authMessage.classList.remove("hidden");
+  }
+
+  function updateSyncModalViews() {
+    const loggedIn = !!sbUser;
+    syncLoggedOutView.classList.toggle("hidden", loggedIn);
+    syncLoggedInView.classList.toggle("hidden", !loggedIn);
+    if (loggedIn) {
+      syncUserEmail.textContent = sbUser.email || "";
+    }
+  }
+
+  syncOpenBtn.addEventListener("click", () => {
+    authMessage.classList.add("hidden");
+    updateSyncModalViews();
+    syncModal.classList.remove("hidden");
+  });
+
+  syncModalClose.addEventListener("click", () => syncModal.classList.add("hidden"));
+  syncModal.addEventListener("click", (e) => {
+    if (e.target === syncModal) syncModal.classList.add("hidden");
+  });
+
+  function initSupabaseClient() {
+    const cfg = window.ORTHO_SUPABASE_CONFIG;
+    if (!cfg || !cfg.url || !cfg.publishableKey) return null;
+    if (!window.supabase || typeof window.supabase.createClient !== "function") return null;
+    return window.supabase.createClient(cfg.url, cfg.publishableKey, {
+      auth: { persistSession: true, autoRefreshToken: true }
+    });
+  }
+
+  async function getImageWithRemoteFallback(imgId) {
+    const local = await idbGetImage(imgId);
+    if (local) return local;
+    if (!sbClient || !sbUser || !navigator.onLine) return null;
+    try {
+      const bucket = window.ORTHO_SUPABASE_CONFIG?.bucket || "xray-images";
+      const path = `${sbUser.id}/${imgId}.jpg`;
+      const { data, error } = await sbClient.storage.from(bucket).download(path);
+      if (error || !data) return null;
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(data);
+      });
+      await idbPutImage(imgId, dataUrl);
+      uploadedImageIds.add(imgId);
+      saveUploadedImageIds();
+      return dataUrl;
+    } catch {
+      return null;
+    }
+  }
+
+  async function uploadPendingImages() {
+    if (!sbClient || !sbUser || !navigator.onLine) return;
+    const bucket = window.ORTHO_SUPABASE_CONFIG?.bucket || "xray-images";
+    const allIds = new Set();
+    patients.forEach((p) => (p.imageIds || []).forEach((id) => allIds.add(id)));
+    for (const imgId of allIds) {
+      if (uploadedImageIds.has(imgId)) continue;
+      const dataUrl = await idbGetImage(imgId);
+      if (!dataUrl) continue;
+      try {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const path = `${sbUser.id}/${imgId}.jpg`;
+        const { error } = await sbClient.storage.from(bucket).upload(path, blob, {
+          contentType: "image/jpeg",
+          upsert: true
+        });
+        if (!error) {
+          uploadedImageIds.add(imgId);
+          saveUploadedImageIds();
+        }
+      } catch {}
+    }
+  }
+
+  function scheduleSync() {
+    if (!sbClient || !sbUser || !navigator.onLine) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => syncWithSupabase(false), 1200);
+  }
+
+  async function syncWithSupabase(manual = false) {
+    if (!sbClient || !sbUser) {
+      if (manual) showToast("سجّل الدخول أولاً للمزامنة");
+      return;
+    }
+    if (!navigator.onLine) {
+      setSyncUi("offline", "أوفلاين — التعديلات محفوظة على الجهاز");
+      if (manual) showToast("أوفلاين حالياً — ستتم المزامنة عند عودة النت");
+      return;
+    }
+    if (syncInProgress) return;
+    syncInProgress = true;
+    setSyncUi("syncing");
+
+    try {
+      // 1. Pull remote patients
+      const { data: remoteRows, error: pullErr } = await sbClient
+        .from("patients")
+        .select("id, data, deleted, updated_at");
+      if (pullErr) throw pullErr;
+
+      const localMap = new Map(patients.map((p) => [p.id, p]));
+      const remoteMap = new Map((remoteRows || []).map((r) => [r.id, r]));
+      const toUpsert = [];
+      let changedLocal = false;
+
+      // Apply remote -> local
+      for (const [id, r] of remoteMap.entries()) {
+        const remoteTs = Date.parse(r.updated_at || 0) || 0;
+        const delTs = Date.parse(pendingDeleted[id] || 0) || 0;
+        const local = localMap.get(id);
+        const localTs = local ? (Date.parse(local.updatedAt || local.createdAt || 0) || 0) : 0;
+
+        if (r.deleted) {
+          if (local && remoteTs >= localTs) {
+            localMap.delete(id);
+            changedLocal = true;
+          }
+          if (delTs && remoteTs >= delTs) {
+            delete pendingDeleted[id];
+          }
+        } else {
+          if (delTs && delTs > remoteTs) {
+            toUpsert.push({ id, user_id: sbUser.id, data: {}, deleted: true, updated_at: pendingDeleted[id] });
+          } else if (!local || remoteTs > localTs) {
+            localMap.set(id, { ...r.data, id, updatedAt: r.updated_at });
+            changedLocal = true;
+          }
+        }
+      }
+
+      // Push local -> remote where newer or missing
+      for (const [id, p] of localMap.entries()) {
+        if (!p.updatedAt) p.updatedAt = p.createdAt || new Date().toISOString();
+        const localTs = Date.parse(p.updatedAt) || 0;
+        const r = remoteMap.get(id);
+        const remoteTs = r ? (Date.parse(r.updated_at || 0) || 0) : -1;
+        if (!r || (!r.deleted && localTs > remoteTs) || (r.deleted && localTs > remoteTs)) {
+          toUpsert.push({
+            id,
+            user_id: sbUser.id,
+            data: p,
+            deleted: false,
+            updated_at: p.updatedAt
+          });
+        }
+      }
+
+      // Push pending deletes not yet on remote
+      for (const [id, ts] of Object.entries(pendingDeleted)) {
+        if (!remoteMap.has(id)) {
+          toUpsert.push({ id, user_id: sbUser.id, data: {}, deleted: true, updated_at: ts });
+        }
+      }
+
+      if (toUpsert.length) {
+        const { error: upErr } = await sbClient
+          .from("patients")
+          .upsert(toUpsert, { onConflict: "id" });
+        if (upErr) throw upErr;
+        toUpsert.filter((x) => x.deleted).forEach((x) => delete pendingDeleted[x.id]);
+      }
+
+      savePendingDeleted();
+
+      if (changedLocal) {
+        patients = [...localMap.values()].sort(
+          (a, b) => (Date.parse(b.createdAt || 0) || 0) - (Date.parse(a.createdAt || 0) || 0)
+        );
+        savePatients({ skipSync: true });
+        if (listView.classList.contains("active")) renderList();
+      }
+
+      // 2. Sync user_settings (custom chips & editable meds list)
+      const { data: remoteSettings } = await sbClient
+        .from("user_settings")
+        .select("custom_chips, meds_list, updated_at")
+        .maybeSingle();
+
+      const localSettingsTs = Date.parse(localStorage.getItem(SETTINGS_TS_KEY) || 0) || 0;
+      const remoteSettingsTs = remoteSettings ? (Date.parse(remoteSettings.updated_at || 0) || 0) : -1;
+
+      if (remoteSettings && remoteSettingsTs > localSettingsTs) {
+        if (remoteSettings.custom_chips) {
+          customChips = remoteSettings.custom_chips;
+          saveCustomChips({ skipSync: true });
+          renderSelectableChips(imagingChips, "imaging", selectedImaging);
+          renderSelectableChips(consultChips, "consults", selectedConsults);
+        }
+        if (Array.isArray(remoteSettings.meds_list)) {
+          medsList = remoteSettings.meds_list;
+          saveMedsList({ skipSync: true });
+          renderMedChips();
+        }
+        localStorage.setItem(SETTINGS_TS_KEY, remoteSettings.updated_at);
+      } else if (!remoteSettings || localSettingsTs > remoteSettingsTs) {
+        const tsIso = localSettingsTs ? new Date(localSettingsTs).toISOString() : new Date().toISOString();
+        await sbClient.from("user_settings").upsert({
+          user_id: sbUser.id,
+          custom_chips: customChips,
+          meds_list: medsList,
+          updated_at: tsIso
+        }, { onConflict: "user_id" });
+      }
+
+      // 3. Upload any unsynced X-ray photos in background
+      await uploadPendingImages();
+
+      lastSyncIso = new Date().toISOString();
+      setSyncUi("online", "متزامن بنجاح ✓");
+      if (manual) showToast("تمت المزامنة مع Supabase بنجاح ✓");
+    } catch (err) {
+      setSyncUi("error", `خطأ في المزامنة: ${err?.message || "تحقق من الاتصال"}`);
+      if (manual) showToast("تعذّرت المزامنة — تأكد من الإنترنت");
+    } finally {
+      syncInProgress = false;
+    }
+  }
+
+  authSignInBtn.addEventListener("click", async () => {
+    const email = authEmail.value.trim();
+    const password = authPassword.value;
+    if (!email || !password) return showAuthMsg("اكتب الإيميل وكلمة المرور", true);
+    if (!sbClient) sbClient = initSupabaseClient();
+    if (!sbClient) return showAuthMsg("تعذّر تحميل اتصال Supabase — تأكد من الإنترنت", true);
+
+    authSignInBtn.disabled = true;
+    const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+    authSignInBtn.disabled = false;
+    if (error) return showAuthMsg(error.message, true);
+    sbUser = data.user;
+    authMessage.classList.add("hidden");
+    updateSyncModalViews();
+    showToast("تم تسجيل الدخول ✓");
+    syncWithSupabase(true);
+  });
+
+  authSignUpBtn.addEventListener("click", async () => {
+    const email = authEmail.value.trim();
+    const password = authPassword.value;
+    if (!email || password.length < 6) return showAuthMsg("اكتب إيميل صحيح وكلمة مرور 6 أحرف على الأقل", true);
+    if (!sbClient) sbClient = initSupabaseClient();
+    if (!sbClient) return showAuthMsg("تعذّر تحميل اتصال Supabase — تأكد من الإنترنت", true);
+
+    authSignUpBtn.disabled = true;
+    const { data, error } = await sbClient.auth.signUp({ email, password });
+    authSignUpBtn.disabled = false;
+    if (error) return showAuthMsg(error.message, true);
+    if (data.session) {
+      sbUser = data.user;
+      authMessage.classList.add("hidden");
+      updateSyncModalViews();
+      showToast("تم إنشاء الحساب وتسجيل الدخول ✓");
+      syncWithSupabase(true);
+    } else {
+      showAuthMsg("تم إنشاء الحساب! افتح إيميلك لتأكيد الحساب ثم اضغط تسجيل الدخول.");
+    }
+  });
+
+  syncNowBtn.addEventListener("click", () => syncWithSupabase(true));
+
+  authSignOutBtn.addEventListener("click", async () => {
+    if (sbClient) await sbClient.auth.signOut();
+    sbUser = null;
+    lastSyncIso = "";
+    updateSyncModalViews();
+    setSyncUi("offline", "تم تسجيل الخروج");
+    showToast("تم تسجيل الخروج (البيانات المحلية محفوظة)");
+  });
+
+  window.addEventListener("online", () => {
+    if (sbUser) syncWithSupabase(false);
+  });
+
+  window.addEventListener("offline", () => {
+    setSyncUi("offline");
+  });
+
+  async function bootstrapSync() {
+    sbClient = initSupabaseClient();
+    if (!sbClient) {
+      setSyncUi("offline", "يعمل محلياً (أوفلاين)");
+      return;
+    }
+    try {
+      const { data } = await sbClient.auth.getSession();
+      sbUser = data?.session?.user || null;
+      updateSyncModalViews();
+      if (sbUser) {
+        if (navigator.onLine) syncWithSupabase(false);
+        else setSyncUi("offline");
+      } else {
+        setSyncUi("offline", "غير مسجّل دخول");
+      }
+    } catch {
+      setSyncUi("offline");
+    }
+  }
+
   // Register Service Worker
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -1460,4 +1856,5 @@
   renderNotePresets();
   setupMicButtons();
   updateCounts();
+  bootstrapSync();
 })();

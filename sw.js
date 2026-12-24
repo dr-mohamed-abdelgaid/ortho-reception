@@ -1,8 +1,9 @@
-const CACHE_NAME = "ortho-reception-v11";
+const CACHE_NAME = "ortho-reception-v12";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
+  "./supabase-config.js",
   "./app.js",
   "./manifest.json",
   "./icon.svg"

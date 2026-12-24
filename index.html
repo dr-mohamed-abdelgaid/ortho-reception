@@ -29,6 +29,10 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button type="button" class="sync-btn" id="syncOpenBtn" title="المزامنة السحابية" aria-label="المزامنة السحابية">
+          <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
+          <span id="syncBtnLabel">مزامنة</span>
+        </button>
         <button type="button" class="icon-btn" id="themeToggle" title="تبديل الوضع الليلي" aria-label="تبديل الوضع الليلي">
           <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>
@@ -309,9 +313,50 @@
     </div>
   </div>
 
+  <!-- Cloud Sync / Auth Modal -->
+  <div id="syncModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="المزامنة السحابية">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>المزامنة بين الموبايل والكمبيوتر</h3>
+        <button type="button" class="icon-btn small-icon" id="syncModalClose" aria-label="إغلاق">×</button>
+      </div>
+
+      <div id="syncLoggedOutView">
+        <p class="modal-desc">سجّل دخول بنفس الإيميل والباسورد على الموبايل والكمبيوتر لتزامن الحالات والصور تلقائياً (ويفضل شغال أوفلاين).</p>
+        <div class="field">
+          <label for="authEmail">الإيميل</label>
+          <input type="email" id="authEmail" placeholder="doctor@example.com" dir="ltr" autocomplete="email" />
+        </div>
+        <div class="field" style="margin-top:8px;">
+          <label for="authPassword">كلمة المرور</label>
+          <input type="password" id="authPassword" placeholder="6 أحرف على الأقل" dir="ltr" autocomplete="current-password" />
+        </div>
+        <p id="authMessage" class="auth-message hidden"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary modal-btn" id="authSignInBtn">تسجيل الدخول</button>
+          <button type="button" class="export-btn modal-btn" id="authSignUpBtn">حساب جديد</button>
+        </div>
+      </div>
+
+      <div id="syncLoggedInView" class="hidden">
+        <div class="sync-status-box">
+          <div><strong>الحساب:</strong> <span id="syncUserEmail" dir="ltr"></span></div>
+          <div><strong>الحالة:</strong> <span id="syncStateText">جاهز</span></div>
+          <div><strong>آخر مزامنة:</strong> <span id="syncLastTime">—</span></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary modal-btn" id="syncNowBtn">مزامنة الآن</button>
+          <button type="button" class="export-btn modal-btn danger-outline" id="authSignOutBtn">تسجيل الخروج</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.min.js" defer></script>
+  <script src="supabase-config.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>
