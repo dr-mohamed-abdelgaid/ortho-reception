@@ -124,6 +124,7 @@
   const clearFractureChipsBtn = el("clearFractureChipsBtn");
   const imagingChips = el("imagingChips");
   const consultChips = el("consultChips");
+  const consultReply = el("consultReply");
   const labChips = el("labChips");
   const patientHgb = el("patientHgb");
   const medChips = el("medChips");
@@ -729,6 +730,7 @@
     patientName.value = "";
     patientAge.value = "";
     patientHgb.value = "";
+    consultReply.value = "";
     fractureComment.value = "";
     specialNotes.value = "";
     urgentToggle.checked = false;
@@ -766,6 +768,7 @@
 
     const age = patientAge.value.trim();
     const hgb = patientHgb.value.trim();
+    const reply = consultReply.value.trim();
     const fracture = fractureComment.value.trim();
     const notes = specialNotes.value.trim();
     const urgent = urgentToggle.checked;
@@ -800,6 +803,7 @@
         existing.fracture = fracture;
         existing.imaging = [...selectedImaging].map((n) => ({ name: n, done: !!oldImgDone.get(n) }));
         existing.consults = [...selectedConsults].map((n) => ({ name: n, done: !!oldConDone.get(n) }));
+        existing.consultReply = reply;
         existing.labs = [...selectedLabs].map((n) => ({ name: n, done: !!oldLabDone.get(n) }));
         existing.meds = [...selectedMeds];
         delete existing.antibiotics;
@@ -824,6 +828,7 @@
       fracture,
       imaging: [...selectedImaging].map((n) => ({ name: n, done: false })),
       consults: [...selectedConsults].map((n) => ({ name: n, done: false })),
+      consultReply: reply,
       labs: [...selectedLabs].map((n) => ({ name: n, done: false })),
       meds: [...selectedMeds],
       roundChecks: {},
@@ -895,6 +900,7 @@
           p.hgb || "",
           p.fracture,
           p.plan || "",
+          p.consultReply || "",
           p.notes,
           ...(p.imaging || []).map((i) => i.name),
           ...(p.consults || []).map((c) => c.name),
@@ -930,16 +936,17 @@
            </div>`
         : "";
 
-      const consultsHtml = (p.consults || []).length
+      const consultsHtml = (p.consults || []).length || p.consultReply
         ? `<div class="p-section">
-             <div class="p-section-label">العروض المطلوبة (اضغط لتحديد التم):</div>
+             ${(p.consults || []).length ? `<div class="p-section-label">العروض المطلوبة (اضغط لتحديد التم):</div>
              <div class="check-chips">
                ${p.consults.map((c, ci) =>
                  `<button type="button" class="check-chip${c.done ? " done" : ""}" data-action="toggle-con" data-id="${p.id}" data-idx="${ci}">
                    ${c.done ? "✓" : "○"} ${escapeHtml(c.name)}
                  </button>`
                ).join("")}
-             </div>
+             </div>` : ""}
+             ${p.consultReply ? `<div class="p-notes" style="margin-top:6px;"><strong>رد العرض:</strong> ${escapeHtml(p.consultReply)}</div>` : ""}
            </div>`
         : "";
 
@@ -1102,6 +1109,7 @@
     patientName.value = p.name || "";
     patientAge.value = p.age || "";
     patientHgb.value = p.hgb || "";
+    consultReply.value = p.consultReply || "";
     fractureComment.value = p.fracture || "";
     specialNotes.value = p.notes || "";
     urgentToggle.checked = !!p.urgent;
@@ -1140,6 +1148,11 @@
       const ctList = ctItems.map((i) => `${i.name} ${i.done ? "✓" : "○"}`).join(", ");
       lines.push(`CT: ${ctList}`);
     }
+    if ((p.consults || []).length) {
+      const consultList = p.consults.map((c) => `${c.name} ${c.done ? "✓" : "○"}`).join(", ");
+      lines.push(`Consults: ${consultList}`);
+    }
+    if (p.consultReply) lines.push(`Consult Reply: ${p.consultReply}`);
     if (p.notes) lines.push(`Notes: ${p.notes}`);
     return lines.join("\n");
   }
@@ -1263,7 +1276,7 @@
       showToast("لا توجد حالات للتصدير");
       return;
     }
-    const headers = ["#", "الحالة", "الخطة", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "الأدوية", "الأشعات المطلوبة", "العروض المطلوبة", "المتابعة اليومية", "ملاحظات خاصة", "وقت التسجيل"];
+    const headers = ["#", "الحالة", "الخطة", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "الأدوية", "الأشعات المطلوبة", "العروض المطلوبة", "رد العرض", "المتابعة اليومية", "ملاحظات خاصة", "وقت التسجيل"];
     const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = patients.map((p, i) => [
       i + 1,
@@ -1277,6 +1290,7 @@
       (p.meds || p.antibiotics || []).join(" | "),
       (p.imaging || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
       (p.consults || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
+      p.consultReply || "",
       p.plan === "Sunday List"
         ? ROUND_DAYS.map((d) => `${d.label}: ${p.roundChecks?.[d.key] ? "✓" : "○"}`).join(" | ")
         : "",

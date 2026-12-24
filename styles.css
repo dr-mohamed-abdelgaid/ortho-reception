@@ -542,6 +542,15 @@ textarea {
   margin-right: 4px;
 }
 
+.sub-field-label {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  margin-top: 10px;
+  margin-bottom: 0;
+}
+
 /* Photos */
 .photo-actions {
   display: grid;
