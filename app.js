@@ -1601,16 +1601,11 @@
     const code = generateTeamCode();
     teamCreateBtn.disabled = true;
     try {
-      const { data: team, error } = await sbClient
-        .from("teams")
-        .insert({ name: name.trim() || "Ortho Team", code, created_by: sbUser.id })
-        .select("id, name, code")
-        .single();
+      const { data: team, error } = await sbClient.rpc("create_team", {
+        p_name: name.trim() || "Ortho Team",
+        p_code: code
+      });
       if (error) throw error;
-      const { error: memErr } = await sbClient
-        .from("team_members")
-        .insert({ team_id: team.id, user_id: sbUser.id, role: "owner" });
-      if (memErr) throw memErr;
       saveActiveTeam(team);
       showToast(`تم إنشاء الفريق! الكود: ${team.code}`);
       syncWithSupabase(true);
