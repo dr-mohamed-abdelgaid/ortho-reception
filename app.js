@@ -1678,9 +1678,19 @@
     if (!sbClient || !sbUser || !navigator.onLine) return null;
     try {
       const bucket = window.ORTHO_SUPABASE_CONFIG?.bucket || "xray-images";
-      const path = getImageStoragePath(imgId);
-      const { data, error } = await sbClient.storage.from(bucket).download(path);
-      if (error || !data) return null;
+      const candidates = [getImageStoragePath(imgId)];
+      if (activeTeam && activeTeam.id === "13cd3ea5-1e85-4a7c-869c-92554e336ab8") {
+        candidates.push(`4f813214-efb5-40a8-990f-17bac453240c/${imgId}.jpg`);
+      }
+      let data = null;
+      for (const path of candidates) {
+        const res = await sbClient.storage.from(bucket).download(path);
+        if (!res.error && res.data) {
+          data = res.data;
+          break;
+        }
+      }
+      if (!data) return null;
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
