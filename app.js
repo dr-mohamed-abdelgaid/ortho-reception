@@ -8,6 +8,7 @@
   const DELETED_KEY = "ortho_reception_deleted_v1";
   const UPLOADED_IMGS_KEY = "ortho_reception_uploaded_imgs_v1";
   const SETTINGS_TS_KEY = "ortho_reception_settings_ts_v1";
+  const ACTIVE_TEAM_KEY = "ortho_reception_active_team_v1";
   const IMAGE_DB_NAME = "ortho_reception_images_v1";
   const IMAGE_STORE_NAME = "images";
 
@@ -104,6 +105,7 @@
   let manageMedsDelete = false;
   let sbClient = null;
   let sbUser = null;
+  let activeTeam = loadJson(ACTIVE_TEAM_KEY, null); // { id, name, code } | null
   let syncInProgress = false;
   let syncTimer = null;
   let lastSyncIso = "";
@@ -145,6 +147,15 @@
   const syncLastTime = el("syncLastTime");
   const syncNowBtn = el("syncNowBtn");
   const authSignOutBtn = el("authSignOutBtn");
+  const teamInactiveView = el("teamInactiveView");
+  const teamActiveView = el("teamActiveView");
+  const teamCodeInput = el("teamCodeInput");
+  const teamJoinBtn = el("teamJoinBtn");
+  const teamCreateBtn = el("teamCreateBtn");
+  const teamNameDisplay = el("teamNameDisplay");
+  const teamCodeDisplay = el("teamCodeDisplay");
+  const teamCopyCodeBtn = el("teamCopyCodeBtn");
+  const teamLeaveBtn = el("teamLeaveBtn");
   const tabAdd = el("tabAdd");
   const tabList = el("tabList");
   const addView = el("addView");
@@ -222,6 +233,7 @@
 
   function touchPatient(p) {
     p.updatedAt = new Date().toISOString();
+    if (sbUser?.email) p.updatedBy = sbUser.email.split("@")[0];
   }
 
   function saveCustomChips(opts = {}) {
@@ -900,7 +912,8 @@
       urgent,
       plan: selectedPlan,
       createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      updatedBy: sbUser?.email ? sbUser.email.split("@")[0] : ""
     };
 
     patients.unshift(newPatient);
@@ -1098,6 +1111,10 @@
            </div>`
         : "";
 
+      const updatedByHtml = activeTeam && p.updatedBy
+        ? `<div class="updated-by">آخر تعديل: ${escapeHtml(p.updatedBy)}</div>`
+        : "";
+
       card.innerHTML = `
         <div class="p-head">
           <div class="p-title">
@@ -1122,6 +1139,7 @@
         ${roundHtml}
         ${postOpHtml}
         ${notesHtml}
+        ${updatedByHtml}
         <div class="p-actions">
           <button type="button" class="text-btn wa-link" data-action="wa-one" data-id="${p.id}">واتساب</button>
           <button type="button" class="text-btn" data-action="copy-one" data-id="${p.id}">نسخ</button>
@@ -1537,14 +1555,106 @@
     authMessage.classList.remove("hidden");
   }
 
+  function saveActiveTeam(team) {
+    activeTeam = team;
+    if (team) localStorage.setItem(ACTIVE_TEAM_KEY, JSON.stringify(team));
+    else localStorage.removeItem(ACTIVE_TEAM_KEY);
+    updateTeamViews();
+  }
+
+  function updateTeamViews() {
+    const inTeam = !!(activeTeam && activeTeam.id);
+    teamInactiveView.classList.toggle("hidden", inTeam);
+    teamActiveView.classList.toggle("hidden", !inTeam);
+    if (inTeam) {
+      teamNameDisplay.textContent = activeTeam.name || "فريق القسم";
+      teamCodeDisplay.textContent = activeTeam.code || "";
+    }
+  }
+
+  function generateTeamCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "OR";
+    for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
+  function getImageStoragePath(imgId) {
+    if (activeTeam && activeTeam.id) return `team_${activeTeam.id}/${imgId}.jpg`;
+    return `${sbUser.id}/${imgId}.jpg`;
+  }
+
   function updateSyncModalViews() {
     const loggedIn = !!sbUser;
     syncLoggedOutView.classList.toggle("hidden", loggedIn);
     syncLoggedInView.classList.toggle("hidden", !loggedIn);
     if (loggedIn) {
       syncUserEmail.textContent = sbUser.email || "";
+      updateTeamViews();
     }
   }
+
+  teamCreateBtn.addEventListener("click", async () => {
+    if (!sbClient || !sbUser) return showToast("سجّل الدخول أولاً");
+    const name = prompt("اسم الفريق / القسم:", "Ortho Reception Team");
+    if (name === null) return;
+    const code = generateTeamCode();
+    teamCreateBtn.disabled = true;
+    try {
+      const { data: team, error } = await sbClient
+        .from("teams")
+        .insert({ name: name.trim() || "Ortho Team", code, created_by: sbUser.id })
+        .select("id, name, code")
+        .single();
+      if (error) throw error;
+      const { error: memErr } = await sbClient
+        .from("team_members")
+        .insert({ team_id: team.id, user_id: sbUser.id, role: "owner" });
+      if (memErr) throw memErr;
+      saveActiveTeam(team);
+      showToast(`تم إنشاء الفريق! الكود: ${team.code}`);
+      syncWithSupabase(true);
+    } catch (err) {
+      showToast(`تعذّر إنشاء الفريق: ${err?.message || ""}`);
+    } finally {
+      teamCreateBtn.disabled = false;
+    }
+  });
+
+  teamJoinBtn.addEventListener("click", async () => {
+    if (!sbClient || !sbUser) return showToast("سجّل الدخول أولاً");
+    const code = teamCodeInput.value.trim().toUpperCase();
+    if (!code) return showToast("اكتب كود الفريق");
+    teamJoinBtn.disabled = true;
+    try {
+      const { data, error } = await sbClient.rpc("join_team_by_code", { p_code: code });
+      if (error) throw error;
+      if (!data || !data.ok) {
+        showToast(data?.error || "الكود غير صحيح");
+        return;
+      }
+      saveActiveTeam({ id: data.id, name: data.name, code: data.code });
+      teamCodeInput.value = "";
+      showToast(`انضممت إلى "${data.name}" ✓`);
+      syncWithSupabase(true);
+    } catch (err) {
+      showToast(`تعذّر الانضمام: ${err?.message || ""}`);
+    } finally {
+      teamJoinBtn.disabled = false;
+    }
+  });
+
+  teamCopyCodeBtn.addEventListener("click", () => {
+    if (activeTeam?.code) copyText(activeTeam.code, `تم نسخ الكود: ${activeTeam.code}`);
+  });
+
+  teamLeaveBtn.addEventListener("click", () => {
+    if (confirm("هل تريد الرجوع للوضع الشخصي (فصل المزامنة عن الفريق على هذا الجهاز)؟")) {
+      saveActiveTeam(null);
+      showToast("تم الرجوع للوضع الشخصي");
+      syncWithSupabase(true);
+    }
+  });
 
   syncOpenBtn.addEventListener("click", () => {
     authMessage.classList.add("hidden");
@@ -1572,7 +1682,7 @@
     if (!sbClient || !sbUser || !navigator.onLine) return null;
     try {
       const bucket = window.ORTHO_SUPABASE_CONFIG?.bucket || "xray-images";
-      const path = `${sbUser.id}/${imgId}.jpg`;
+      const path = getImageStoragePath(imgId);
       const { data, error } = await sbClient.storage.from(bucket).download(path);
       if (error || !data) return null;
       const dataUrl = await new Promise((resolve, reject) => {
@@ -1602,7 +1712,7 @@
       try {
         const res = await fetch(dataUrl);
         const blob = await res.blob();
-        const path = `${sbUser.id}/${imgId}.jpg`;
+        const path = getImageStoragePath(imgId);
         const { error } = await sbClient.storage.from(bucket).upload(path, blob, {
           contentType: "image/jpeg",
           upsert: true
@@ -1636,12 +1746,19 @@
     setSyncUi("syncing");
 
     try {
-      // 1. Pull remote patients
-      const { data: remoteRows, error: pullErr } = await sbClient
+      // 1. Pull remote patients (personal OR active team)
+      let query = sbClient
         .from("patients")
-        .select("id, data, deleted, updated_at");
+        .select("id, data, deleted, updated_at, team_id");
+      if (activeTeam && activeTeam.id) {
+        query = query.eq("team_id", activeTeam.id);
+      } else {
+        query = query.is("team_id", null).eq("user_id", sbUser.id);
+      }
+      const { data: remoteRows, error: pullErr } = await query;
       if (pullErr) throw pullErr;
 
+      const teamIdVal = activeTeam && activeTeam.id ? activeTeam.id : null;
       const localMap = new Map(patients.map((p) => [p.id, p]));
       const remoteMap = new Map((remoteRows || []).map((r) => [r.id, r]));
       const toUpsert = [];
@@ -1664,7 +1781,7 @@
           }
         } else {
           if (delTs && delTs > remoteTs) {
-            toUpsert.push({ id, user_id: sbUser.id, data: {}, deleted: true, updated_at: pendingDeleted[id] });
+            toUpsert.push({ id, user_id: sbUser.id, team_id: teamIdVal, data: {}, deleted: true, updated_at: pendingDeleted[id] });
           } else if (!local || remoteTs > localTs) {
             localMap.set(id, { ...r.data, id, updatedAt: r.updated_at });
             changedLocal = true;
@@ -1682,6 +1799,7 @@
           toUpsert.push({
             id,
             user_id: sbUser.id,
+            team_id: teamIdVal,
             data: p,
             deleted: false,
             updated_at: p.updatedAt
@@ -1692,7 +1810,7 @@
       // Push pending deletes not yet on remote
       for (const [id, ts] of Object.entries(pendingDeleted)) {
         if (!remoteMap.has(id)) {
-          toUpsert.push({ id, user_id: sbUser.id, data: {}, deleted: true, updated_at: ts });
+          toUpsert.push({ id, user_id: sbUser.id, team_id: teamIdVal, data: {}, deleted: true, updated_at: ts });
         }
       }
 

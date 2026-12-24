@@ -242,6 +242,79 @@ html, body {
   gap: 6px;
 }
 
+.team-box {
+  margin-top: 10px;
+  border: 1px dashed var(--primary);
+  background: var(--primary-soft);
+  border-radius: 12px;
+  padding: 11px 12px;
+}
+
+.team-box-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--primary);
+  margin-bottom: 6px;
+}
+
+.team-hint {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.team-join-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.team-join-row input {
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.team-create-btn {
+  width: 100%;
+  background: var(--surface);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.team-active-info {
+  font-size: 0.86rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.team-code-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.team-code-pill {
+  background: var(--surface);
+  border: 1px solid var(--primary);
+  color: var(--primary);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 0.92rem;
+}
+
+.updated-by {
+  margin-top: 6px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
 .icon-btn {
   width: 42px;
   height: 42px;

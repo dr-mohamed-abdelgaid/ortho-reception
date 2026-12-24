@@ -344,6 +344,33 @@
           <div><strong>الحالة:</strong> <span id="syncStateText">جاهز</span></div>
           <div><strong>آخر مزامنة:</strong> <span id="syncLastTime">—</span></div>
         </div>
+
+        <!-- Team / Shared Shift Mode -->
+        <div class="team-box">
+          <div class="team-box-title">فريق القسم (مشاركة الحالات مع زمايلك)</div>
+
+          <div id="teamInactiveView">
+            <p class="team-hint">حالياً في الوضع الشخصي (حالاتك ليك لوحدك). اعمل فريق أو ادخل كود فريق زميلك:</p>
+            <div class="team-join-row">
+              <input type="text" id="teamCodeInput" placeholder="كود الفريق (مثال: ORTH42)" dir="ltr" maxlength="10" />
+              <button type="button" class="btn-secondary" id="teamJoinBtn">انضمام</button>
+            </div>
+            <button type="button" class="export-btn team-create-btn" id="teamCreateBtn">+ إنشاء فريق جديد</button>
+          </div>
+
+          <div id="teamActiveView" class="hidden">
+            <div class="team-active-info">
+              <div><strong>الفريق:</strong> <span id="teamNameDisplay"></span></div>
+              <div class="team-code-row">
+                <strong>الكود:</strong>
+                <span class="team-code-pill" id="teamCodeDisplay" dir="ltr"></span>
+                <button type="button" class="mini-btn" id="teamCopyCodeBtn">نسخ الكود</button>
+              </div>
+            </div>
+            <button type="button" class="text-btn danger" id="teamLeaveBtn" style="padding:4px 0;margin-top:4px;">مغادرة الفريق (الرجوع للوضع الشخصي)</button>
+          </div>
+        </div>
+
         <div class="modal-actions">
           <button type="button" class="btn-primary modal-btn" id="syncNowBtn">مزامنة الآن</button>
           <button type="button" class="export-btn modal-btn danger-outline" id="authSignOutBtn">تسجيل الخروج</button>
