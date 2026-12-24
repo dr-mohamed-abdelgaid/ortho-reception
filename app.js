@@ -9,6 +9,7 @@
   const UPLOADED_IMGS_KEY = "ortho_reception_uploaded_imgs_v1";
   const SETTINGS_TS_KEY = "ortho_reception_settings_ts_v1";
   const ACTIVE_TEAM_KEY = "ortho_reception_active_team_v1";
+  const LAST_UID_KEY = "ortho_reception_last_uid_v1";
   const IMAGE_DB_NAME = "ortho_reception_images_v1";
   const IMAGE_STORE_NAME = "images";
 
@@ -1885,11 +1886,26 @@
     authSignInBtn.disabled = false;
     if (error) return showAuthMsg(error.message, true);
     sbUser = data.user;
+    handleAccountSwitch(sbUser.id);
     authMessage.classList.add("hidden");
     updateSyncModalViews();
     showToast("تم تسجيل الدخول ✓");
     syncWithSupabase(true);
   });
+
+  function handleAccountSwitch(newUid) {
+    const prevUid = localStorage.getItem(LAST_UID_KEY);
+    if (prevUid && prevUid !== newUid) {
+      // Clear previous user's cached local state (safely stored in Supabase)
+      saveActiveTeam(null);
+      patients = [];
+      pendingDeleted = {};
+      savePendingDeleted();
+      savePatients({ skipSync: true });
+      renderList();
+    }
+    localStorage.setItem(LAST_UID_KEY, newUid);
+  }
 
   authSignUpBtn.addEventListener("click", async () => {
     const email = authEmail.value.trim();
@@ -1904,6 +1920,7 @@
     if (error) return showAuthMsg(error.message, true);
     if (data.session) {
       sbUser = data.user;
+      handleAccountSwitch(sbUser.id);
       authMessage.classList.add("hidden");
       updateSyncModalViews();
       showToast("تم إنشاء الحساب وتسجيل الدخول ✓");
@@ -1941,6 +1958,7 @@
     try {
       const { data } = await sbClient.auth.getSession();
       sbUser = data?.session?.user || null;
+      if (sbUser) handleAccountSwitch(sbUser.id);
       updateSyncModalViews();
       if (sbUser) {
         if (navigator.onLine) syncWithSupabase(false);
