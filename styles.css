@@ -357,6 +357,18 @@ textarea {
   border-style: dashed;
 }
 
+.chip.manage-delete {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.mini-btn.active-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
 /* Plan Buttons (Emergency OR / Sunday List) */
 .plan-toggle-row {
   display: grid;

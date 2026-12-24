@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = "ortho_reception_patients_v1";
   const CUSTOM_KEY = "ortho_reception_custom_chips_v1";
+  const MEDS_KEY = "ortho_reception_meds_v1";
   const THEME_KEY = "ortho_reception_theme_v1";
   const IMAGE_DB_NAME = "ortho_reception_images_v1";
   const IMAGE_STORE_NAME = "images";
@@ -40,10 +41,14 @@
     "INR"
   ];
 
-  const DEFAULT_ANTIBIOTICS = [
+  const DEFAULT_MEDS = [
     "سيفازولين",
-    "سيفترياكسون",
-    "يونكتام"
+    "يونكتام",
+    "امبيزيم",
+    "كليكسان 40",
+    "ديكلاك 75",
+    "ماكسيليز",
+    "كاتافلام"
   ];
 
   const ROUND_DAYS = [
@@ -79,13 +84,18 @@
 
   let patients = loadJson(STORAGE_KEY, []);
   let customChips = loadJson(CUSTOM_KEY, { imaging: [], consults: [] });
+  let medsList = loadJson(MEDS_KEY, null);
+  if (!Array.isArray(medsList)) {
+    medsList = [...DEFAULT_MEDS];
+  }
+  let manageMedsDelete = false;
   let editingId = null;
   let activeFilter = "all";
   let builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
   let selectedImaging = new Set(["X-ray AP/Lat"]);
   let selectedConsults = new Set();
   let selectedLabs = new Set();
-  let selectedAntibiotics = new Set();
+  let selectedMeds = new Set();
   let selectedPlan = ""; // "" | "Emergency OR" | "Sunday List"
   let draftImages = []; // [{ id, dataUrl }]
   let removedImageIds = new Set();
@@ -116,7 +126,12 @@
   const consultChips = el("consultChips");
   const labChips = el("labChips");
   const patientHgb = el("patientHgb");
-  const antibioticChips = el("antibioticChips");
+  const medChips = el("medChips");
+  const toggleAddMedBtn = el("toggleAddMedBtn");
+  const toggleDeleteMedsBtn = el("toggleDeleteMedsBtn");
+  const medAdder = el("medAdder");
+  const medCustomInput = el("medCustomInput");
+  const medCustomAddBtn = el("medCustomAddBtn");
   const photoCameraInput = el("photoCameraInput");
   const photoGalleryInput = el("photoGalleryInput");
   const draftPhotosGrid = el("draftPhotosGrid");
@@ -160,6 +175,10 @@
 
   function saveCustomChips() {
     localStorage.setItem(CUSTOM_KEY, JSON.stringify(customChips));
+  }
+
+  function saveMedsList() {
+    localStorage.setItem(MEDS_KEY, JSON.stringify(medsList));
   }
 
   // IndexedDB helpers for X-ray photos (avoids 5MB localStorage limit)
@@ -515,6 +534,73 @@
     });
   }
 
+  function renderMedChips() {
+    medChips.innerHTML = "";
+    toggleDeleteMedsBtn.classList.toggle("active-danger", manageMedsDelete);
+    toggleDeleteMedsBtn.textContent = manageMedsDelete ? "إنهاء الحذف" : "حذف دواء";
+    medsList.forEach((label) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      if (manageMedsDelete) {
+        btn.className = "chip manage-delete";
+        btn.textContent = `× ${label}`;
+        btn.addEventListener("click", () => {
+          medsList = medsList.filter((m) => m !== label);
+          selectedMeds.delete(label);
+          saveMedsList();
+          renderMedChips();
+          showToast(`تم حذف "${label}"`);
+        });
+      } else {
+        btn.className = "chip" + (selectedMeds.has(label) ? " selected" : "");
+        btn.textContent = label;
+        btn.addEventListener("click", () => {
+          if (selectedMeds.has(label)) selectedMeds.delete(label);
+          else selectedMeds.add(label);
+          btn.classList.toggle("selected");
+        });
+      }
+      medChips.appendChild(btn);
+    });
+  }
+
+  toggleAddMedBtn.addEventListener("click", () => {
+    manageMedsDelete = false;
+    medAdder.classList.toggle("hidden");
+    renderMedChips();
+    if (!medAdder.classList.contains("hidden")) {
+      medCustomInput.focus();
+    }
+  });
+
+  toggleDeleteMedsBtn.addEventListener("click", () => {
+    manageMedsDelete = !manageMedsDelete;
+    medAdder.classList.add("hidden");
+    renderMedChips();
+  });
+
+  function submitCustomMed() {
+    const val = medCustomInput.value.trim();
+    if (!val) return;
+    if (!medsList.includes(val)) {
+      medsList.push(val);
+      saveMedsList();
+    }
+    selectedMeds.add(val);
+    medCustomInput.value = "";
+    medAdder.classList.add("hidden");
+    renderMedChips();
+    showToast(`تمت إضافة "${val}" ✓`);
+  }
+
+  medCustomAddBtn.addEventListener("click", submitCustomMed);
+  medCustomInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      submitCustomMed();
+    }
+  });
+
   function renderNotePresets() {
     notePresets.innerHTML = "";
     NOTE_PRESETS.forEach((preset) => {
@@ -650,7 +736,8 @@
     selectedImaging = new Set(["X-ray AP/Lat"]);
     selectedConsults = new Set();
     selectedLabs = new Set();
-    selectedAntibiotics = new Set();
+    selectedMeds = new Set();
+    manageMedsDelete = false;
     selectedPlan = "";
     draftImages = [];
     removedImageIds = new Set();
@@ -660,7 +747,7 @@
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
     renderSelectableChips(consultChips, "consults", selectedConsults);
     renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
-    renderSimpleMultiChips(antibioticChips, DEFAULT_ANTIBIOTICS, selectedAntibiotics);
+    renderMedChips();
   }
 
   cancelEditBtn.addEventListener("click", () => {
@@ -714,7 +801,8 @@
         existing.imaging = [...selectedImaging].map((n) => ({ name: n, done: !!oldImgDone.get(n) }));
         existing.consults = [...selectedConsults].map((n) => ({ name: n, done: !!oldConDone.get(n) }));
         existing.labs = [...selectedLabs].map((n) => ({ name: n, done: !!oldLabDone.get(n) }));
-        existing.antibiotics = [...selectedAntibiotics];
+        existing.meds = [...selectedMeds];
+        delete existing.antibiotics;
         existing.notes = notes;
         existing.urgent = urgent;
         existing.plan = selectedPlan;
@@ -737,7 +825,7 @@
       imaging: [...selectedImaging].map((n) => ({ name: n, done: false })),
       consults: [...selectedConsults].map((n) => ({ name: n, done: false })),
       labs: [...selectedLabs].map((n) => ({ name: n, done: false })),
-      antibiotics: [...selectedAntibiotics],
+      meds: [...selectedMeds],
       roundChecks: {},
       imageIds: savedImageIds,
       notes,
@@ -811,7 +899,7 @@
           ...(p.imaging || []).map((i) => i.name),
           ...(p.consults || []).map((c) => c.name),
           ...(p.labs || []).map((l) => l.name),
-          ...(p.antibiotics || [])
+          ...(p.meds || p.antibiotics || [])
         ].join(" ").toLowerCase();
         return haystack.includes(q);
       })
@@ -868,11 +956,12 @@
            </div>`
         : "";
 
-      const antibioticsHtml = (p.antibiotics || []).length
+      const medsArr = p.meds || p.antibiotics || [];
+      const medsHtml = medsArr.length
         ? `<div class="p-section">
-             <div class="p-section-label">المضاد الحيوي:</div>
+             <div class="p-section-label">الأدوية:</div>
              <div class="check-chips">
-               ${p.antibiotics.map((ab) => `<span class="check-chip done">${escapeHtml(ab)}</span>`).join("")}
+               ${medsArr.map((m) => `<span class="check-chip done">${escapeHtml(m)}</span>`).join("")}
              </div>
            </div>`
         : "";
@@ -925,7 +1014,7 @@
         ${imagingHtml}
         ${photosHtml}
         ${labsHtml}
-        ${antibioticsHtml}
+        ${medsHtml}
         ${consultsHtml}
         ${roundHtml}
         ${notesHtml}
@@ -1020,7 +1109,8 @@
     selectedImaging = new Set((p.imaging || []).map((i) => i.name));
     selectedConsults = new Set((p.consults || []).map((c) => c.name));
     selectedLabs = new Set((p.labs || []).map((l) => l.name));
-    selectedAntibiotics = new Set(p.antibiotics || []);
+    selectedMeds = new Set(p.meds || p.antibiotics || []);
+    manageMedsDelete = false;
     selectedPlan = p.plan || "";
     draftImages = [];
     removedImageIds = new Set();
@@ -1034,7 +1124,7 @@
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
     renderSelectableChips(consultChips, "consults", selectedConsults);
     renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
-    renderSimpleMultiChips(antibioticChips, DEFAULT_ANTIBIOTICS, selectedAntibiotics);
+    renderMedChips();
     switchView("addView");
   }
 
@@ -1173,7 +1263,7 @@
       showToast("لا توجد حالات للتصدير");
       return;
     }
-    const headers = ["#", "الحالة", "الخطة", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "المضاد الحيوي", "الأشعات المطلوبة", "العروض المطلوبة", "المتابعة اليومية", "ملاحظات خاصة", "وقت التسجيل"];
+    const headers = ["#", "الحالة", "الخطة", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "الأدوية", "الأشعات المطلوبة", "العروض المطلوبة", "المتابعة اليومية", "ملاحظات خاصة", "وقت التسجيل"];
     const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = patients.map((p, i) => [
       i + 1,
@@ -1184,7 +1274,7 @@
       p.fracture,
       p.hgb || "",
       (p.labs || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
-      (p.antibiotics || []).join(" | "),
+      (p.meds || p.antibiotics || []).join(" | "),
       (p.imaging || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
       (p.consults || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
       p.plan === "Sunday List"
@@ -1277,7 +1367,7 @@
   renderSelectableChips(imagingChips, "imaging", selectedImaging);
   renderSelectableChips(consultChips, "consults", selectedConsults);
   renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
-  renderSimpleMultiChips(antibioticChips, DEFAULT_ANTIBIOTICS, selectedAntibiotics);
+  renderMedChips();
   renderNotePresets();
   setupMicButtons();
   updateCounts();

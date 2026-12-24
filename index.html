@@ -159,12 +159,20 @@
           </div>
         </section>
 
-        <!-- Antibiotic -->
+        <!-- Medications -->
         <section class="card">
           <div class="section-head">
-            <label>المضاد الحيوي</label>
+            <label>الأدوية</label>
+            <div class="head-actions">
+              <button type="button" class="mini-btn" id="toggleDeleteMedsBtn">حذف دواء</button>
+              <button type="button" class="mini-btn" id="toggleAddMedBtn">+ إضافة دواء</button>
+            </div>
           </div>
-          <div class="chip-row" id="antibioticChips"></div>
+          <div class="chip-row" id="medChips"></div>
+          <div class="custom-adder hidden" id="medAdder">
+            <input type="text" id="medCustomInput" placeholder="اكتب اسم الدواء..." enterkeyhint="done" />
+            <button type="button" class="btn-secondary" id="medCustomAddBtn">إضافة</button>
+          </div>
         </section>
 
         <!-- Special Notes -->
