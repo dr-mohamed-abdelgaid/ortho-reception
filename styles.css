@@ -369,12 +369,17 @@ textarea {
   color: #fff;
 }
 
-/* Plan Buttons (Emergency OR / Sunday List) */
+/* Plan Buttons (Emergency OR / Sunday List / Post-Op Ward) */
 .plan-toggle-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 4px;
+}
+
+.plan-toggle-row.plan-3 {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
 
 .plan-btn {
@@ -383,9 +388,10 @@ textarea {
   border: 1.5px solid var(--border);
   background: var(--surface-alt);
   color: var(--text);
-  font-size: 0.94rem;
+  font-size: 0.86rem;
   font-weight: 800;
   cursor: pointer;
+  padding: 4px 6px;
   transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
@@ -402,6 +408,12 @@ textarea {
 .plan-btn.sunday-btn.selected {
   background: #1d4ed8;
   border-color: #1d4ed8;
+  color: #fff;
+}
+
+.plan-btn.postop-btn.selected {
+  background: #7c3aed;
+  border-color: #7c3aed;
   color: #fff;
 }
 
@@ -422,9 +434,71 @@ textarea {
   background: #dbeafe;
 }
 
+.plan-tag.postop {
+  color: #7c3aed;
+  background: #ede9fe;
+}
+
+.plan-tag.discharged {
+  color: var(--done);
+  background: var(--done-soft);
+}
+
 [data-theme="dark"] .plan-tag.sunday {
   color: #93c5fd;
   background: rgba(59, 130, 246, 0.2);
+}
+
+[data-theme="dark"] .plan-tag.postop {
+  color: #c4b5fd;
+  background: rgba(124, 58, 237, 0.22);
+}
+
+/* Post-Op Ward Transfer & Discharge Controls */
+.p-card.is-discharged {
+  opacity: 0.78;
+  border-right: 4px solid var(--done);
+}
+
+.postop-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.status-action-btn {
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  border: 1px solid #7c3aed;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.status-action-btn.discharge {
+  border-color: var(--done);
+  background: var(--done-soft);
+  color: var(--done);
+}
+
+.status-action-btn.reopen {
+  border-color: var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+
+[data-theme="dark"] .status-action-btn {
+  background: rgba(124, 58, 237, 0.22);
+  color: #c4b5fd;
+}
+
+[data-theme="dark"] .status-action-btn.discharge {
+  background: var(--done-soft);
+  color: var(--done);
 }
 
 /* HGB Row */

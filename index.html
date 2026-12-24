@@ -197,12 +197,15 @@
           <div class="section-head">
             <label>خطة الحالة</label>
           </div>
-          <div class="plan-toggle-row" id="planButtons">
+          <div class="plan-toggle-row plan-3" id="planButtons">
             <button type="button" class="plan-btn emergency-btn" data-plan="Emergency OR">
               عمليات طوارئ
             </button>
             <button type="button" class="plan-btn sunday-btn" data-plan="Sunday List">
               ليست الأحد
+            </button>
+            <button type="button" class="plan-btn postop-btn" data-plan="Post-Op Ward">
+              متابعة قسم
             </button>
           </div>
         </section>
@@ -255,7 +258,9 @@
         <div class="filter-pills">
           <button type="button" class="pill active" data-filter="all">الكل (<span id="countAll">0</span>)</button>
           <button type="button" class="pill" data-filter="emergency">عمليات طوارئ (<span id="countEmergency">0</span>)</button>
+          <button type="button" class="pill" data-filter="postop">متابعة قسم (<span id="countPostOp">0</span>)</button>
           <button type="button" class="pill" data-filter="sunday">ليست الأحد (<span id="countSunday">0</span>)</button>
+          <button type="button" class="pill" data-filter="discharged">تم الخروج (<span id="countDischarged">0</span>)</button>
           <button type="button" class="pill" data-filter="urgent">عاجل (<span id="countUrgent">0</span>)</button>
           <button type="button" class="pill" data-filter="pending">أشعات/عروض معلّقة (<span id="countPending">0</span>)</button>
         </div>

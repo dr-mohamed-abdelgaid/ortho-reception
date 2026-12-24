@@ -59,6 +59,14 @@
     { key: "SunAM", label: "الأحد ص" }
   ];
 
+  const POSTOP_CHECKS = [
+    { key: "vitals", label: "Vitals مستقرة" },
+    { key: "nv", label: "NV سليم" },
+    { key: "wound", label: "الجرح نظيف" },
+    { key: "xray", label: "Post-op X-ray" },
+    { key: "pain", label: "تحكم بالألم" }
+  ];
+
   const DEFAULT_CONSULTS = [
     "أوعية دموية",
     "تجميل",
@@ -155,7 +163,9 @@
   const printMeta = el("printMeta");
   const countAll = el("countAll");
   const countEmergency = el("countEmergency");
+  const countPostOp = el("countPostOp");
   const countSunday = el("countSunday");
+  const countDischarged = el("countDischarged");
   const countUrgent = el("countUrgent");
   const countPending = el("countPending");
   const toast = el("toast");
@@ -811,6 +821,7 @@
         existing.urgent = urgent;
         existing.plan = selectedPlan;
         existing.roundChecks = existing.roundChecks || {};
+        existing.postOpChecks = existing.postOpChecks || {};
         existing.imageIds = savedImageIds;
         savePatients();
         resetForm();
@@ -832,6 +843,9 @@
       labs: [...selectedLabs].map((n) => ({ name: n, done: false })),
       meds: [...selectedMeds],
       roundChecks: {},
+      postOpChecks: {},
+      discharged: false,
+      dischargedAt: null,
       imageIds: savedImageIds,
       notes,
       urgent,
@@ -862,14 +876,18 @@
 
   function updateCounts() {
     const total = patients.length;
-    const emergencyCount = patients.filter((p) => p.plan === "Emergency OR").length;
-    const sundayCount = patients.filter((p) => p.plan === "Sunday List").length;
-    const urgentCount = patients.filter((p) => p.urgent).length;
-    const pendingCount = patients.filter(hasPendingItems).length;
+    const emergencyCount = patients.filter((p) => p.plan === "Emergency OR" && !p.discharged).length;
+    const postOpCount = patients.filter((p) => p.plan === "Post-Op Ward" && !p.discharged).length;
+    const sundayCount = patients.filter((p) => p.plan === "Sunday List" && !p.discharged).length;
+    const dischargedCount = patients.filter((p) => !!p.discharged).length;
+    const urgentCount = patients.filter((p) => p.urgent && !p.discharged).length;
+    const pendingCount = patients.filter((p) => !p.discharged && hasPendingItems(p)).length;
     patientCountBadge.textContent = total;
     countAll.textContent = total;
     countEmergency.textContent = emergencyCount;
+    countPostOp.textContent = postOpCount;
     countSunday.textContent = sundayCount;
+    countDischarged.textContent = dischargedCount;
     countUrgent.textContent = urgentCount;
     countPending.textContent = pendingCount;
   }
@@ -889,10 +907,12 @@
     const q = searchInput.value.trim().toLowerCase();
     return patients
       .filter((p) => {
-        if (activeFilter === "emergency" && p.plan !== "Emergency OR") return false;
-        if (activeFilter === "sunday" && p.plan !== "Sunday List") return false;
-        if (activeFilter === "urgent" && !p.urgent) return false;
-        if (activeFilter === "pending" && !hasPendingItems(p)) return false;
+        if (activeFilter === "emergency" && (p.plan !== "Emergency OR" || p.discharged)) return false;
+        if (activeFilter === "postop" && (p.plan !== "Post-Op Ward" || p.discharged)) return false;
+        if (activeFilter === "sunday" && (p.plan !== "Sunday List" || p.discharged)) return false;
+        if (activeFilter === "discharged" && !p.discharged) return false;
+        if (activeFilter === "urgent" && (!p.urgent || p.discharged)) return false;
+        if (activeFilter === "pending" && (p.discharged || !hasPendingItems(p))) return false;
         if (!q) return true;
         const haystack = [
           p.name,
@@ -921,7 +941,7 @@
 
     filtered.forEach((p, idx) => {
       const card = document.createElement("article");
-      card.className = "p-card" + (p.urgent ? " urgent" : "");
+      card.className = "p-card" + (p.urgent && !p.discharged ? " urgent" : "") + (p.discharged ? " is-discharged" : "");
 
       const imagingHtml = (p.imaging || []).length
         ? `<div class="p-section">
@@ -993,6 +1013,30 @@
         ? `<div class="p-fracture">${escapeHtml(p.fracture)}</div>`
         : "";
 
+      const postOpChecks = p.postOpChecks || {};
+      const postOpHtml = p.plan === "Post-Op Ward"
+        ? `<div class="p-section">
+             <div class="p-section-label">متابعة القسم بعد العملية (اضغط لتحديد الاستقرار):</div>
+             <div class="check-chips">
+               ${POSTOP_CHECKS.map((item) => {
+                 const isDone = !!postOpChecks[item.key];
+                 return `<button type="button" class="check-chip${isDone ? " done" : ""}" data-action="toggle-postop" data-id="${p.id}" data-key="${item.key}">
+                   ${isDone ? "✓" : "○"} ${item.label}
+                 </button>`;
+               }).join("")}
+             </div>
+             <div class="postop-bar">
+               ${!p.discharged
+                 ? `<button type="button" class="status-action-btn discharge" data-action="discharge" data-id="${p.id}">✓ مستقر — تم الخروج</button>`
+                 : `<button type="button" class="status-action-btn reopen" data-action="reopen" data-id="${p.id}">إلغاء الخروج (إرجاع للقسم)</button>`}
+             </div>
+           </div>`
+        : (p.plan === "Emergency OR" && !p.discharged
+            ? `<div class="postop-bar">
+                 <button type="button" class="status-action-btn" data-action="move-postop" data-id="${p.id}">تمت العملية ← نقل لمتابعة القسم</button>
+               </div>`
+            : "");
+
       const notesHtml = p.notes
         ? `<div class="p-notes"><strong>ملاحظات:</strong> ${escapeHtml(p.notes)}</div>`
         : "";
@@ -1011,9 +1055,11 @@
             <span class="p-name">${escapeHtml(p.name)}</span>
             ${p.age ? `<span class="p-age">(${escapeHtml(p.age)} سنة)</span>` : ""}
             ${p.hgb ? `<span class="hgb-badge">HGB ${escapeHtml(p.hgb)}</span>` : ""}
-            ${p.urgent ? `<span class="urgent-tag">عاجل</span>` : ""}
-            ${p.plan === "Emergency OR" ? `<span class="plan-tag emergency">عمليات طوارئ</span>` : ""}
-            ${p.plan === "Sunday List" ? `<span class="plan-tag sunday">ليست الأحد</span>` : ""}
+            ${p.urgent && !p.discharged ? `<span class="urgent-tag">عاجل</span>` : ""}
+            ${p.plan === "Emergency OR" && !p.discharged ? `<span class="plan-tag emergency">عمليات طوارئ</span>` : ""}
+            ${p.plan === "Sunday List" && !p.discharged ? `<span class="plan-tag sunday">ليست الأحد</span>` : ""}
+            ${p.plan === "Post-Op Ward" && !p.discharged ? `<span class="plan-tag postop">متابعة قسم</span>` : ""}
+            ${p.discharged ? `<span class="plan-tag discharged">تم الخروج</span>` : ""}
           </div>
           <span class="p-time">${formatTime(p.createdAt)}</span>
         </div>
@@ -1024,6 +1070,7 @@
         ${medsHtml}
         ${consultsHtml}
         ${roundHtml}
+        ${postOpHtml}
         ${notesHtml}
         <div class="p-actions">
           <button type="button" class="text-btn wa-link" data-action="wa-one" data-id="${p.id}">واتساب</button>
@@ -1084,6 +1131,31 @@
       patient.roundChecks[day] = !patient.roundChecks[day];
       savePatients();
       renderList();
+    } else if (action === "toggle-postop") {
+      const key = btn.dataset.key;
+      if (!patient.postOpChecks) patient.postOpChecks = {};
+      patient.postOpChecks[key] = !patient.postOpChecks[key];
+      savePatients();
+      renderList();
+    } else if (action === "move-postop") {
+      patient.plan = "Post-Op Ward";
+      patient.postOpChecks = patient.postOpChecks || {};
+      patient.discharged = false;
+      savePatients();
+      renderList();
+      showToast("تم نقل الحالة لمتابعة القسم بعد العملية ✓");
+    } else if (action === "discharge") {
+      patient.discharged = true;
+      patient.dischargedAt = new Date().toISOString();
+      savePatients();
+      renderList();
+      showToast(`تم تسجيل خروج "${patient.name}" ✓`);
+    } else if (action === "reopen") {
+      patient.discharged = false;
+      patient.dischargedAt = null;
+      savePatients();
+      renderList();
+      showToast("تم إرجاع الحالة لمتابعة القسم");
     } else if (action === "wa-one") {
       sharePatientOnWhatsApp(patient, 1);
     } else if (action === "copy-one") {
@@ -1276,12 +1348,13 @@
       showToast("لا توجد حالات للتصدير");
       return;
     }
-    const headers = ["#", "الحالة", "الخطة", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "الأدوية", "الأشعات المطلوبة", "العروض المطلوبة", "رد العرض", "المتابعة اليومية", "ملاحظات خاصة", "وقت التسجيل"];
+    const headers = ["#", "الحالة", "الخطة", "الخروج", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "الأدوية", "الأشعات المطلوبة", "العروض المطلوبة", "رد العرض", "المتابعة اليومية / ما بعد العملية", "ملاحظات خاصة", "وقت التسجيل"];
     const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = patients.map((p, i) => [
       i + 1,
       p.urgent ? "عاجل" : "عادي",
       p.plan || "",
+      p.discharged ? "تم الخروج" : "منوم",
       p.name,
       p.age,
       p.fracture,
@@ -1293,7 +1366,9 @@
       p.consultReply || "",
       p.plan === "Sunday List"
         ? ROUND_DAYS.map((d) => `${d.label}: ${p.roundChecks?.[d.key] ? "✓" : "○"}`).join(" | ")
-        : "",
+        : (p.plan === "Post-Op Ward"
+            ? POSTOP_CHECKS.map((d) => `${d.label}: ${p.postOpChecks?.[d.key] ? "✓" : "○"}`).join(" | ")
+            : ""),
       p.notes,
       formatTime(p.createdAt)
     ].map(csvEscape).join(","));
