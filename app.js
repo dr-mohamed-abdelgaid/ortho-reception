@@ -27,8 +27,31 @@
     "CT Angio",
     "Doppler",
     "MRI",
-    "Pelvis / Chest X-ray",
-    "CBC / Coag / Crossmatch"
+    "Pelvis / Chest X-ray"
+  ];
+
+  const DEFAULT_LABS = [
+    "Virology",
+    "CBC",
+    "KFT",
+    "LFT",
+    "PT",
+    "PTT",
+    "INR"
+  ];
+
+  const DEFAULT_ANTIBIOTICS = [
+    "سيفازولين",
+    "سيفترياكسون",
+    "يونكتام"
+  ];
+
+  const ROUND_DAYS = [
+    { key: "Wed", label: "الأربعاء" },
+    { key: "Thu", label: "الخميس" },
+    { key: "Fri", label: "الجمعة" },
+    { key: "Sat", label: "السبت" },
+    { key: "SunAM", label: "الأحد ص" }
   ];
 
   const DEFAULT_CONSULTS = [
@@ -61,6 +84,8 @@
   let builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
   let selectedImaging = new Set(["X-ray AP/Lat"]);
   let selectedConsults = new Set();
+  let selectedLabs = new Set();
+  let selectedAntibiotics = new Set();
   let selectedPlan = ""; // "" | "Emergency OR" | "Sunday List"
   let draftImages = []; // [{ id, dataUrl }]
   let removedImageIds = new Set();
@@ -89,6 +114,9 @@
   const clearFractureChipsBtn = el("clearFractureChipsBtn");
   const imagingChips = el("imagingChips");
   const consultChips = el("consultChips");
+  const labChips = el("labChips");
+  const patientHgb = el("patientHgb");
+  const antibioticChips = el("antibioticChips");
   const photoCameraInput = el("photoCameraInput");
   const photoGalleryInput = el("photoGalleryInput");
   const draftPhotosGrid = el("draftPhotosGrid");
@@ -471,6 +499,22 @@
     });
   }
 
+  function renderSimpleMultiChips(container, items, selectedSet) {
+    container.innerHTML = "";
+    items.forEach((label) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip" + (selectedSet.has(label) ? " selected" : "");
+      btn.textContent = label;
+      btn.addEventListener("click", () => {
+        if (selectedSet.has(label)) selectedSet.delete(label);
+        else selectedSet.add(label);
+        btn.classList.toggle("selected");
+      });
+      container.appendChild(btn);
+    });
+  }
+
   function renderNotePresets() {
     notePresets.innerHTML = "";
     NOTE_PRESETS.forEach((preset) => {
@@ -598,12 +642,15 @@
     saveBtnLabel.textContent = "حفظ المريض";
     patientName.value = "";
     patientAge.value = "";
+    patientHgb.value = "";
     fractureComment.value = "";
     specialNotes.value = "";
     urgentToggle.checked = false;
     builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
     selectedImaging = new Set(["X-ray AP/Lat"]);
     selectedConsults = new Set();
+    selectedLabs = new Set();
+    selectedAntibiotics = new Set();
     selectedPlan = "";
     draftImages = [];
     removedImageIds = new Set();
@@ -612,6 +659,8 @@
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
     renderSelectableChips(consultChips, "consults", selectedConsults);
+    renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
+    renderSimpleMultiChips(antibioticChips, DEFAULT_ANTIBIOTICS, selectedAntibiotics);
   }
 
   cancelEditBtn.addEventListener("click", () => {
@@ -629,6 +678,7 @@
     }
 
     const age = patientAge.value.trim();
+    const hgb = patientHgb.value.trim();
     const fracture = fractureComment.value.trim();
     const notes = specialNotes.value.trim();
     const urgent = urgentToggle.checked;
@@ -656,14 +706,19 @@
       if (existing) {
         const oldImgDone = new Map((existing.imaging || []).map((i) => [i.name, i.done]));
         const oldConDone = new Map((existing.consults || []).map((c) => [c.name, c.done]));
+        const oldLabDone = new Map((existing.labs || []).map((l) => [l.name, l.done]));
         existing.name = name;
         existing.age = age;
+        existing.hgb = hgb;
         existing.fracture = fracture;
         existing.imaging = [...selectedImaging].map((n) => ({ name: n, done: !!oldImgDone.get(n) }));
         existing.consults = [...selectedConsults].map((n) => ({ name: n, done: !!oldConDone.get(n) }));
+        existing.labs = [...selectedLabs].map((n) => ({ name: n, done: !!oldLabDone.get(n) }));
+        existing.antibiotics = [...selectedAntibiotics];
         existing.notes = notes;
         existing.urgent = urgent;
         existing.plan = selectedPlan;
+        existing.roundChecks = existing.roundChecks || {};
         existing.imageIds = savedImageIds;
         savePatients();
         resetForm();
@@ -677,9 +732,13 @@
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       name,
       age,
+      hgb,
       fracture,
       imaging: [...selectedImaging].map((n) => ({ name: n, done: false })),
       consults: [...selectedConsults].map((n) => ({ name: n, done: false })),
+      labs: [...selectedLabs].map((n) => ({ name: n, done: false })),
+      antibiotics: [...selectedAntibiotics],
+      roundChecks: {},
       imageIds: savedImageIds,
       notes,
       urgent,
@@ -704,7 +763,8 @@
   function hasPendingItems(p) {
     const imgPending = (p.imaging || []).some((i) => !i.done);
     const conPending = (p.consults || []).some((c) => !c.done);
-    return imgPending || conPending;
+    const labPending = (p.labs || []).some((l) => !l.done);
+    return imgPending || conPending || labPending;
   }
 
   function updateCounts() {
@@ -744,11 +804,14 @@
         const haystack = [
           p.name,
           p.age,
+          p.hgb || "",
           p.fracture,
           p.plan || "",
           p.notes,
           ...(p.imaging || []).map((i) => i.name),
-          ...(p.consults || []).map((c) => c.name)
+          ...(p.consults || []).map((c) => c.name),
+          ...(p.labs || []).map((l) => l.name),
+          ...(p.antibiotics || [])
         ].join(" ").toLowerCase();
         return haystack.includes(q);
       })
@@ -792,6 +855,44 @@
            </div>`
         : "";
 
+      const labsHtml = (p.labs || []).length
+        ? `<div class="p-section">
+             <div class="p-section-label">التحاليل (اضغط لتحديد التم):</div>
+             <div class="check-chips" dir="ltr">
+               ${p.labs.map((l, li) =>
+                 `<button type="button" class="check-chip${l.done ? " done" : ""}" data-action="toggle-lab" data-id="${p.id}" data-idx="${li}">
+                   ${l.done ? "✓" : "○"} ${escapeHtml(l.name)}
+                 </button>`
+               ).join("")}
+             </div>
+           </div>`
+        : "";
+
+      const antibioticsHtml = (p.antibiotics || []).length
+        ? `<div class="p-section">
+             <div class="p-section-label">المضاد الحيوي:</div>
+             <div class="check-chips">
+               ${p.antibiotics.map((ab) => `<span class="check-chip done">${escapeHtml(ab)}</span>`).join("")}
+             </div>
+           </div>`
+        : "";
+
+      const roundChecks = p.roundChecks || {};
+      const roundHtml = p.plan === "Sunday List"
+        ? `<div class="p-section">
+             <div class="p-section-label">المتابعة اليومية (المرور من الأربعاء للأحد صباحاً):</div>
+             <div class="round-grid">
+               ${ROUND_DAYS.map((d) => {
+                 const isDone = !!roundChecks[d.key];
+                 return `<button type="button" class="round-chip${isDone ? " done" : ""}" data-action="toggle-round" data-id="${p.id}" data-day="${d.key}">
+                   <span>${isDone ? "✓" : "○"}</span>
+                   <span>${d.label}</span>
+                 </button>`;
+               }).join("")}
+             </div>
+           </div>`
+        : "";
+
       const fractureHtml = p.fracture
         ? `<div class="p-fracture">${escapeHtml(p.fracture)}</div>`
         : "";
@@ -813,6 +914,7 @@
             <span class="p-num">#${idx + 1}</span>
             <span class="p-name">${escapeHtml(p.name)}</span>
             ${p.age ? `<span class="p-age">(${escapeHtml(p.age)} سنة)</span>` : ""}
+            ${p.hgb ? `<span class="hgb-badge">HGB ${escapeHtml(p.hgb)}</span>` : ""}
             ${p.urgent ? `<span class="urgent-tag">عاجل</span>` : ""}
             ${p.plan === "Emergency OR" ? `<span class="plan-tag emergency">عمليات طوارئ</span>` : ""}
             ${p.plan === "Sunday List" ? `<span class="plan-tag sunday">ليست الأحد</span>` : ""}
@@ -822,7 +924,10 @@
         ${fractureHtml}
         ${imagingHtml}
         ${photosHtml}
+        ${labsHtml}
+        ${antibioticsHtml}
         ${consultsHtml}
+        ${roundHtml}
         ${notesHtml}
         <div class="p-actions">
           <button type="button" class="text-btn wa-link" data-action="wa-one" data-id="${p.id}">واتساب</button>
@@ -872,6 +977,17 @@
       patient.consults[idx].done = !patient.consults[idx].done;
       savePatients();
       renderList();
+    } else if (action === "toggle-lab") {
+      const idx = Number(btn.dataset.idx);
+      patient.labs[idx].done = !patient.labs[idx].done;
+      savePatients();
+      renderList();
+    } else if (action === "toggle-round") {
+      const day = btn.dataset.day;
+      if (!patient.roundChecks) patient.roundChecks = {};
+      patient.roundChecks[day] = !patient.roundChecks[day];
+      savePatients();
+      renderList();
     } else if (action === "wa-one") {
       sharePatientOnWhatsApp(patient, 1);
     } else if (action === "copy-one") {
@@ -896,12 +1012,15 @@
     saveBtnLabel.textContent = "حفظ التعديلات";
     patientName.value = p.name || "";
     patientAge.value = p.age || "";
+    patientHgb.value = p.hgb || "";
     fractureComment.value = p.fracture || "";
     specialNotes.value = p.notes || "";
     urgentToggle.checked = !!p.urgent;
     builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
     selectedImaging = new Set((p.imaging || []).map((i) => i.name));
     selectedConsults = new Set((p.consults || []).map((c) => c.name));
+    selectedLabs = new Set((p.labs || []).map((l) => l.name));
+    selectedAntibiotics = new Set(p.antibiotics || []);
     selectedPlan = p.plan || "";
     draftImages = [];
     removedImageIds = new Set();
@@ -914,39 +1033,32 @@
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
     renderSelectableChips(consultChips, "consults", selectedConsults);
+    renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
+    renderSimpleMultiChips(antibioticChips, DEFAULT_ANTIBIOTICS, selectedAntibiotics);
     switchView("addView");
   }
 
-  // Formatting & Export (English, no emojis)
+  // Concise English report (Name, Age, Fracture, HGB if present, CT if ordered, Notes)
   function formatPatientBlock(p, num) {
     const lines = [];
     const ageText = p.age ? ` - ${p.age}y` : "";
-    const urgentTag = p.urgent ? " [URGENT]" : "";
-    lines.push(`*${num}) ${p.name}*${ageText}${urgentTag}`);
+    lines.push(`*${num}) ${p.name}*${ageText}`);
     if (p.fracture) lines.push(`Dx: ${p.fracture}`);
-    if (p.plan) lines.push(`Plan: ${p.plan}`);
-    if ((p.imaging || []).length) {
-      const list = p.imaging.map((i) => `${i.name} ${i.done ? "✓" : "○"}`).join(", ");
-      lines.push(`Imaging: ${list}`);
-    }
-    if ((p.consults || []).length) {
-      const list = p.consults.map((c) => `${c.name} ${c.done ? "✓" : "○"}`).join(", ");
-      lines.push(`Consults: ${list}`);
+    if (p.hgb) lines.push(`HGB: ${p.hgb}`);
+    const ctItems = (p.imaging || []).filter((i) => /\bct\b/i.test(i.name));
+    if (ctItems.length) {
+      const ctList = ctItems.map((i) => `${i.name} ${i.done ? "✓" : "○"}`).join(", ");
+      lines.push(`CT: ${ctList}`);
     }
     if (p.notes) lines.push(`Notes: ${p.notes}`);
-    if ((p.imageIds || []).length) {
-      lines.push(`Photos: ${p.imageIds.length}`);
-    }
     return lines.join("\n");
   }
 
   function buildShiftReport(list) {
-    const urgentCount = list.filter((p) => p.urgent).length;
-    const pendingCount = list.filter(hasPendingItems).length;
     const header = [
-      `*ORTHO RECEPTION HANDOVER*`,
+      `*ORTHO RECEPTION*`,
       `${formatDateEnglish()}`,
-      `Total: *${list.length}* | Urgent: *${urgentCount}* | Pending: *${pendingCount}*`,
+      `Total: *${list.length}*`,
       "------------------------"
     ].join("\n");
     const body = list.map((p, idx) => formatPatientBlock(p, idx + 1)).join("\n\n");
@@ -1061,7 +1173,7 @@
       showToast("لا توجد حالات للتصدير");
       return;
     }
-    const headers = ["#", "الحالة", "الخطة", "الاسم", "السن", "الكسر", "الأشعات المطلوبة", "العروض المطلوبة", "ملاحظات خاصة", "وقت التسجيل"];
+    const headers = ["#", "الحالة", "الخطة", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "المضاد الحيوي", "الأشعات المطلوبة", "العروض المطلوبة", "المتابعة اليومية", "ملاحظات خاصة", "وقت التسجيل"];
     const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = patients.map((p, i) => [
       i + 1,
@@ -1070,8 +1182,14 @@
       p.name,
       p.age,
       p.fracture,
+      p.hgb || "",
+      (p.labs || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
+      (p.antibiotics || []).join(" | "),
       (p.imaging || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
       (p.consults || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
+      p.plan === "Sunday List"
+        ? ROUND_DAYS.map((d) => `${d.label}: ${p.roundChecks?.[d.key] ? "✓" : "○"}`).join(" | ")
+        : "",
       p.notes,
       formatTime(p.createdAt)
     ].map(csvEscape).join(","));
@@ -1158,6 +1276,8 @@
   renderBuilderChips();
   renderSelectableChips(imagingChips, "imaging", selectedImaging);
   renderSelectableChips(consultChips, "consults", selectedConsults);
+  renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
+  renderSimpleMultiChips(antibioticChips, DEFAULT_ANTIBIOTICS, selectedAntibiotics);
   renderNotePresets();
   setupMicButtons();
   updateCounts();
