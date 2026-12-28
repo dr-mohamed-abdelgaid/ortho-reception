@@ -934,6 +934,63 @@ textarea {
   padding: 9px 12px;
 }
 
+.hgb-row.labs-num-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.lab-num-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lab-num-field input {
+  max-width: 100%;
+}
+
+.round-labs-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.round-lab-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.round-lab-field label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--primary);
+  margin: 0;
+}
+
+.round-lab-field input {
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 0.88rem;
+}
+
+.round-lab-tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #9a3412;
+  background: #ffedd5;
+  padding: 1px 6px;
+  border-radius: 6px;
+  margin-inline-end: 4px;
+}
+
+[data-theme="dark"] .round-lab-tag {
+  color: #fdba74;
+  background: rgba(249, 115, 22, 0.2);
+}
+
 .hgb-badge {
   display: inline-block;
   font-size: 0.78rem;

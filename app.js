@@ -200,6 +200,7 @@
   const consultReply = el("consultReply");
   const labChips = el("labChips");
   const patientHgb = el("patientHgb");
+  const patientInr = el("patientInr");
   const medChips = el("medChips");
   const toggleAddMedBtn = el("toggleAddMedBtn");
   const toggleDeleteMedsBtn = el("toggleDeleteMedsBtn");
@@ -604,16 +605,18 @@
   }
 
   function normalizeRoundEntry(val) {
-    if (val === true) return { done: true, note: "", by: "", at: "" };
+    if (val === true) return { done: true, note: "", hgb: "", inr: "", by: "", at: "" };
     if (val && typeof val === "object") {
       return {
         done: !!val.done,
         note: String(val.note || ""),
+        hgb: String(val.hgb || ""),
+        inr: String(val.inr || ""),
         by: String(val.by || ""),
         at: String(val.at || "")
       };
     }
-    return { done: false, note: "", by: "", at: "" };
+    return { done: false, note: "", hgb: "", inr: "", by: "", at: "" };
   }
 
   function renderConsultRepliesForm() {
@@ -895,6 +898,7 @@
     patientName.value = "";
     patientAge.value = "";
     patientHgb.value = "";
+    patientInr.value = "";
     consultReply.value = "";
     legacyConsultReplyWrap.classList.add("hidden");
     fractureComment.value = "";
@@ -939,6 +943,7 @@
 
     const age = patientAge.value.trim();
     const hgb = patientHgb.value.trim();
+    const inr = patientInr.value.trim();
     const reply = consultReply.value.trim();
     const fracture = fractureComment.value.trim();
     const notes = specialNotes.value.trim();
@@ -971,6 +976,7 @@
         existing.name = name;
         existing.age = age;
         existing.hgb = hgb;
+        existing.inr = inr;
         existing.fracture = fracture;
         existing.imaging = [...selectedImaging].map((n) => ({ name: n, done: !!oldImgDone.get(n) }));
         existing.consults = [...selectedConsults].map((n) => ({
@@ -1005,6 +1011,7 @@
       name,
       age,
       hgb,
+      inr,
       fracture,
       imaging: [...selectedImaging].map((n) => ({ name: n, done: false })),
       consults: [...selectedConsults].map((n) => ({
@@ -1205,7 +1212,7 @@
 
         const buttonsHtml = daysList.map((d) => {
           const entry = normalizeRoundEntry(storeObj[d.key]);
-          const hasNote = !!entry.note.trim();
+          const hasNote = !!(entry.note.trim() || entry.hgb.trim() || entry.inr.trim());
           return `<button type="button" class="round-chip${entry.done ? " done" : ""}${hasNote ? " has-note" : ""}" data-action="open-round" data-id="${p.id}" data-store="${storeName}" data-day="${d.key}">
             <span>${entry.done ? "✓" : "○"}</span>
             <span>${d.label}</span>
@@ -1217,6 +1224,8 @@
           const dayObj = daysList.find((d) => d.key === activeEdit);
           const entry = normalizeRoundEntry(storeObj[activeEdit]);
           const inputId = `roundNote_${p.id}_${storeName}_${activeEdit}`;
+          const hgbId = `roundHgb_${p.id}_${storeName}_${activeEdit}`;
+          const inrId = `roundInr_${p.id}_${storeName}_${activeEdit}`;
           editorHtml = `<div class="inline-editor">
             <div class="inline-editor-head">
               <span>مرور ${dayObj ? dayObj.label : activeEdit}</span>
@@ -1224,6 +1233,16 @@
                 ${entry.done ? "✓ تم المرور" : "○ تحديد تم"}
               </button>
             </div>
+            ${storeName === "roundChecks" ? `<div class="round-labs-row" dir="ltr">
+              <div class="round-lab-field">
+                <label for="${hgbId}">HGB (g/dL)</label>
+                <input type="number" id="${hgbId}" inputmode="decimal" step="0.1" min="0" max="25" placeholder="10.5" value="${escapeHtml(entry.hgb)}" />
+              </div>
+              <div class="round-lab-field">
+                <label for="${inrId}">INR</label>
+                <input type="number" id="${inrId}" inputmode="decimal" step="0.01" min="0" max="20" placeholder="1.1" value="${escapeHtml(entry.inr)}" />
+              </div>
+            </div>` : ""}
             <div class="preset-row-compact" dir="ltr">
               ${ROUND_PRESETS.map((pr) =>
                 `<button type="button" class="chip chip-preset" data-action="append-round-preset" data-target="${inputId}" data-preset="${escapeHtml(pr)}">+ ${escapeHtml(pr)}</button>`
@@ -1239,13 +1258,16 @@
 
         const timelineItems = daysList
           .map((d) => ({ day: d, entry: normalizeRoundEntry(storeObj[d.key]) }))
-          .filter(({ entry }) => entry.note.trim());
+          .filter(({ entry }) => entry.note.trim() || entry.hgb.trim() || entry.inr.trim());
 
         const timelineHtml = timelineItems.length
           ? `<div class="round-timeline">
                ${timelineItems.map(({ day, entry }) =>
                  `<div class="round-note-item">
-                    <strong>${day.label} ${entry.done ? "✓" : "○"}:</strong> ${escapeHtml(entry.note)}
+                    <strong>${day.label} ${entry.done ? "✓" : "○"}:</strong>
+                    ${entry.hgb ? `<span class="round-lab-tag" dir="ltr">HGB ${escapeHtml(entry.hgb)}</span>` : ""}
+                    ${entry.inr ? `<span class="round-lab-tag" dir="ltr">INR ${escapeHtml(entry.inr)}</span>` : ""}
+                    ${escapeHtml(entry.note)}
                     ${activeTeam && entry.by ? `<span class="round-note-meta">(${escapeHtml(entry.by)})</span>` : ""}
                   </div>`
                ).join("")}
@@ -1324,7 +1346,8 @@
             <span class="p-num">#${idx + 1}</span>
             <span class="p-name">${escapeHtml(p.name)}</span>
             ${p.age ? `<span class="p-age">(${escapeHtml(p.age)} سنة)</span>` : ""}
-            ${p.hgb ? `<span class="hgb-badge">HGB ${escapeHtml(p.hgb)}</span>` : ""}
+            ${p.hgb ? `<span class="hgb-badge" dir="ltr">HGB ${escapeHtml(p.hgb)}</span>` : ""}
+            ${p.inr ? `<span class="hgb-badge" dir="ltr">INR ${escapeHtml(p.inr)}</span>` : ""}
             ${p.urgent && !p.discharged ? `<span class="urgent-tag">عاجل</span>` : ""}
             ${p.plan === "Emergency OR" && !p.discharged ? `<span class="plan-tag emergency">عمليات طوارئ</span>` : ""}
             ${p.plan === "Sunday List" && !p.discharged ? `<span class="plan-tag sunday">ليست الأحد</span>` : ""}
@@ -1457,7 +1480,17 @@
       const entry = normalizeRoundEntry(patient[store][day]);
       entry.done = !entry.done;
       const ta = el(`roundNote_${id}_${store}_${day}`);
+      const hgbEl = el(`roundHgb_${id}_${store}_${day}`);
+      const inrEl = el(`roundInr_${id}_${store}_${day}`);
       if (ta) entry.note = ta.value.trim();
+      if (hgbEl) {
+        entry.hgb = hgbEl.value.trim();
+        if (entry.hgb) patient.hgb = entry.hgb;
+      }
+      if (inrEl) {
+        entry.inr = inrEl.value.trim();
+        if (entry.inr) patient.inr = entry.inr;
+      }
       entry.by = sbUser?.email ? sbUser.email.split("@")[0] : entry.by;
       entry.at = new Date().toISOString();
       patient[store][day] = entry;
@@ -1470,7 +1503,17 @@
       if (!patient[store]) patient[store] = {};
       const entry = normalizeRoundEntry(patient[store][day]);
       const ta = el(`roundNote_${id}_${store}_${day}`);
+      const hgbEl = el(`roundHgb_${id}_${store}_${day}`);
+      const inrEl = el(`roundInr_${id}_${store}_${day}`);
       entry.note = ta ? ta.value.trim() : entry.note;
+      if (hgbEl) {
+        entry.hgb = hgbEl.value.trim();
+        if (entry.hgb) patient.hgb = entry.hgb;
+      }
+      if (inrEl) {
+        entry.inr = inrEl.value.trim();
+        if (entry.inr) patient.inr = entry.inr;
+      }
       entry.done = true;
       entry.by = sbUser?.email ? sbUser.email.split("@")[0] : entry.by;
       entry.at = new Date().toISOString();
@@ -1555,6 +1598,7 @@
     patientName.value = p.name || "";
     patientAge.value = p.age || "";
     patientHgb.value = p.hgb || "";
+    patientInr.value = p.inr || "";
     consultReply.value = p.consultReply || "";
     legacyConsultReplyWrap.classList.toggle("hidden", !p.consultReply);
     fractureComment.value = p.fracture || "";
@@ -1759,7 +1803,9 @@
       p.plan === "Sunday List"
         ? ROUND_DAYS.map((d) => {
             const e = normalizeRoundEntry(p.roundChecks?.[d.key]);
-            return `${d.label}: ${e.done ? "✓" : "○"}${e.note ? ` (${e.note})` : ""}`;
+            const labs = [e.hgb ? `HGB ${e.hgb}` : "", e.inr ? `INR ${e.inr}` : ""].filter(Boolean).join(", ");
+            const details = [labs, e.note].filter(Boolean).join(" - ");
+            return `${d.label}: ${e.done ? "✓" : "○"}${details ? ` (${details})` : ""}`;
           }).join(" | ")
         : (p.plan === "Post-Op Ward"
             ? [

@@ -162,9 +162,15 @@
             <label>التحاليل</label>
           </div>
           <div class="chip-row" id="labChips" dir="ltr"></div>
-          <div class="hgb-row">
-            <label for="patientHgb">HGB (g/dL)</label>
-            <input type="number" id="patientHgb" inputmode="decimal" step="0.1" min="0" max="25" placeholder="مثال: 10.5" enterkeyhint="next" />
+          <div class="hgb-row labs-num-grid">
+            <div class="lab-num-field">
+              <label for="patientHgb">HGB (g/dL)</label>
+              <input type="number" id="patientHgb" inputmode="decimal" step="0.1" min="0" max="25" placeholder="مثال: 10.5" enterkeyhint="next" />
+            </div>
+            <div class="lab-num-field">
+              <label for="patientInr">INR</label>
+              <input type="number" id="patientInr" inputmode="decimal" step="0.01" min="0" max="20" placeholder="مثال: 1.1" enterkeyhint="next" />
+            </div>
           </div>
         </section>
 
