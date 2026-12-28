@@ -72,6 +72,25 @@
     { key: "pain", label: "تحكم بالألم" }
   ];
 
+  const POSTOP_ROUND_DAYS = [
+    { key: "D1", label: "اليوم 1" },
+    { key: "D2", label: "اليوم 2" },
+    { key: "D3", label: "اليوم 3" },
+    { key: "D4", label: "اليوم 4" },
+    { key: "PreDC", label: "قبل الخروج" }
+  ];
+
+  const ROUND_PRESETS = [
+    "Stable",
+    "Pain controlled",
+    "Swelling improved",
+    "NV intact",
+    "Wound clean",
+    "Needs blood",
+    "NPO",
+    "Ready for OR"
+  ];
+
   const DEFAULT_CONSULTS = [
     "أوعية دموية",
     "تجميل",
@@ -115,6 +134,9 @@
   let builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
   let selectedImaging = new Set(["X-ray AP/Lat"]);
   let selectedConsults = new Set();
+  let consultRepliesDraft = new Map(); // name -> reply string
+  let openConsultReplyKey = null; // `${patientId}|${consultIdx}`
+  let openRoundEditor = null; // { patientId, store: "roundChecks"|"postOpRoundNotes", dayKey }
   let selectedLabs = new Set();
   let selectedMeds = new Set();
   let selectedPlan = ""; // "" | "Emergency OR" | "Sunday List"
@@ -171,6 +193,8 @@
   const clearFractureChipsBtn = el("clearFractureChipsBtn");
   const imagingChips = el("imagingChips");
   const consultChips = el("consultChips");
+  const consultRepliesContainer = el("consultRepliesContainer");
+  const legacyConsultReplyWrap = el("legacyConsultReplyWrap");
   const consultReply = el("consultReply");
   const labChips = el("labChips");
   const patientHgb = el("patientHgb");
@@ -574,6 +598,39 @@
     return [...new Set([...base, ...extra])];
   }
 
+  function normalizeRoundEntry(val) {
+    if (val === true) return { done: true, note: "", by: "", at: "" };
+    if (val && typeof val === "object") {
+      return {
+        done: !!val.done,
+        note: String(val.note || ""),
+        by: String(val.by || ""),
+        at: String(val.at || "")
+      };
+    }
+    return { done: false, note: "", by: "", at: "" };
+  }
+
+  function renderConsultRepliesForm() {
+    consultRepliesContainer.innerHTML = "";
+    [...selectedConsults].forEach((name) => {
+      const row = document.createElement("div");
+      row.className = "consult-reply-row";
+      const lbl = document.createElement("label");
+      lbl.textContent = `رد عرض: ${name}`;
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.placeholder = "مثال: pulse intact / fit for OR...";
+      inp.value = consultRepliesDraft.get(name) || "";
+      inp.addEventListener("input", () => {
+        consultRepliesDraft.set(name, inp.value);
+      });
+      row.appendChild(lbl);
+      row.appendChild(inp);
+      consultRepliesContainer.appendChild(row);
+    });
+  }
+
   function renderSelectableChips(container, kind, selectedSet) {
     container.innerHTML = "";
     getAllChips(kind).forEach((label) => {
@@ -585,6 +642,7 @@
         if (selectedSet.has(label)) selectedSet.delete(label);
         else selectedSet.add(label);
         btn.classList.toggle("selected");
+        if (kind === "consults") renderConsultRepliesForm();
       });
       container.appendChild(btn);
     });
@@ -729,6 +787,7 @@
       }
       selectedSet.add(val);
       renderSelectableChips(container, kind, selectedSet);
+      if (kind === "consults") renderConsultRepliesForm();
       input.value = "";
       el(kind + "Adder").classList.add("hidden");
       showToast("تمت الإضافة والاختيار");
@@ -802,12 +861,14 @@
     patientAge.value = "";
     patientHgb.value = "";
     consultReply.value = "";
+    legacyConsultReplyWrap.classList.add("hidden");
     fractureComment.value = "";
     specialNotes.value = "";
     urgentToggle.checked = false;
     builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
     selectedImaging = new Set(["X-ray AP/Lat"]);
     selectedConsults = new Set();
+    consultRepliesDraft = new Map();
     selectedLabs = new Set();
     selectedMeds = new Set();
     manageMedsDelete = false;
@@ -819,6 +880,7 @@
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
     renderSelectableChips(consultChips, "consults", selectedConsults);
+    renderConsultRepliesForm();
     renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
     renderMedChips();
   }
@@ -873,7 +935,11 @@
         existing.hgb = hgb;
         existing.fracture = fracture;
         existing.imaging = [...selectedImaging].map((n) => ({ name: n, done: !!oldImgDone.get(n) }));
-        existing.consults = [...selectedConsults].map((n) => ({ name: n, done: !!oldConDone.get(n) }));
+        existing.consults = [...selectedConsults].map((n) => ({
+          name: n,
+          done: !!oldConDone.get(n),
+          reply: (consultRepliesDraft.get(n) || "").trim()
+        }));
         existing.consultReply = reply;
         existing.labs = [...selectedLabs].map((n) => ({ name: n, done: !!oldLabDone.get(n) }));
         existing.meds = [...selectedMeds];
@@ -883,6 +949,7 @@
         existing.plan = selectedPlan;
         existing.roundChecks = existing.roundChecks || {};
         existing.postOpChecks = existing.postOpChecks || {};
+        existing.postOpRoundNotes = existing.postOpRoundNotes || {};
         existing.imageIds = savedImageIds;
         touchPatient(existing);
         savePatients();
@@ -900,12 +967,17 @@
       hgb,
       fracture,
       imaging: [...selectedImaging].map((n) => ({ name: n, done: false })),
-      consults: [...selectedConsults].map((n) => ({ name: n, done: false })),
+      consults: [...selectedConsults].map((n) => ({
+        name: n,
+        done: false,
+        reply: (consultRepliesDraft.get(n) || "").trim()
+      })),
       consultReply: reply,
       labs: [...selectedLabs].map((n) => ({ name: n, done: false })),
       meds: [...selectedMeds],
       roundChecks: {},
       postOpChecks: {},
+      postOpRoundNotes: {},
       discharged: false,
       dischargedAt: null,
       imageIds: savedImageIds,
@@ -987,7 +1059,7 @@
           p.consultReply || "",
           p.notes,
           ...(p.imaging || []).map((i) => i.name),
-          ...(p.consults || []).map((c) => c.name),
+          ...(p.consults || []).map((c) => `${c.name} ${c.reply || ""}`),
           ...(p.labs || []).map((l) => l.name),
           ...(p.meds || p.antibiotics || [])
         ].join(" ").toLowerCase();
@@ -1022,15 +1094,35 @@
 
       const consultsHtml = (p.consults || []).length || p.consultReply
         ? `<div class="p-section">
-             ${(p.consults || []).length ? `<div class="p-section-label">العروض المطلوبة (اضغط لتحديد التم):</div>
-             <div class="check-chips">
-               ${p.consults.map((c, ci) =>
-                 `<button type="button" class="check-chip${c.done ? " done" : ""}" data-action="toggle-con" data-id="${p.id}" data-idx="${ci}">
-                   ${c.done ? "✓" : "○"} ${escapeHtml(c.name)}
-                 </button>`
-               ).join("")}
+             ${(p.consults || []).length ? `<div class="p-section-label">العروض المطلوبة ورد كل عرض:</div>
+             <div class="consult-card-list">
+               ${p.consults.map((c, ci) => {
+                 const edKey = `${p.id}|${ci}`;
+                 const isEditingReply = openConsultReplyKey === edKey;
+                 return `<div class="consult-card-item">
+                   <div class="consult-card-top">
+                     <button type="button" class="check-chip${c.done ? " done" : ""}" data-action="toggle-con" data-id="${p.id}" data-idx="${ci}">
+                       ${c.done ? "✓" : "○"} ${escapeHtml(c.name)}
+                     </button>
+                     <button type="button" class="mini-btn" data-action="open-con-reply" data-id="${p.id}" data-idx="${ci}">
+                       ${c.reply ? "تعديل الرد" : "+ رد"}
+                     </button>
+                   </div>
+                   ${c.reply && !isEditingReply ? `<div class="consult-reply-text">${escapeHtml(c.reply)}</div>` : ""}
+                   ${isEditingReply ? `<div class="inline-editor">
+                     <div class="inline-editor-head">
+                       <span>رد عرض: ${escapeHtml(c.name)}</span>
+                     </div>
+                     <input type="text" id="conReplyInput_${p.id}_${ci}" value="${escapeHtml(c.reply || "")}" placeholder="اكتب رد العرض..." />
+                     <div class="inline-editor-actions">
+                       <button type="button" class="mini-btn" data-action="close-con-reply">إلغاء</button>
+                       <button type="button" class="btn-secondary" style="padding:6px 12px;" data-action="save-con-reply" data-id="${p.id}" data-idx="${ci}">حفظ الرد</button>
+                     </div>
+                   </div>` : ""}
+                 </div>`;
+               }).join("")}
              </div>` : ""}
-             ${p.consultReply ? `<div class="p-notes" style="margin-top:6px;"><strong>رد العرض:</strong> ${escapeHtml(p.consultReply)}</div>` : ""}
+             ${p.consultReply ? `<div class="p-notes" style="margin-top:6px;"><strong>رد عام سابق:</strong> ${escapeHtml(p.consultReply)}</div>` : ""}
            </div>`
         : "";
 
@@ -1057,20 +1149,71 @@
            </div>`
         : "";
 
-      const roundChecks = p.roundChecks || {};
+      function buildRoundSectionHtml(storeName, daysList, titleLabel) {
+        const storeObj = p[storeName] || {};
+        const activeEdit = openRoundEditor && openRoundEditor.patientId === p.id && openRoundEditor.store === storeName
+          ? openRoundEditor.dayKey
+          : null;
+
+        const buttonsHtml = daysList.map((d) => {
+          const entry = normalizeRoundEntry(storeObj[d.key]);
+          const hasNote = !!entry.note.trim();
+          return `<button type="button" class="round-chip${entry.done ? " done" : ""}${hasNote ? " has-note" : ""}" data-action="open-round" data-id="${p.id}" data-store="${storeName}" data-day="${d.key}">
+            <span>${entry.done ? "✓" : "○"}</span>
+            <span>${d.label}</span>
+          </button>`;
+        }).join("");
+
+        let editorHtml = "";
+        if (activeEdit) {
+          const dayObj = daysList.find((d) => d.key === activeEdit);
+          const entry = normalizeRoundEntry(storeObj[activeEdit]);
+          const inputId = `roundNote_${p.id}_${storeName}_${activeEdit}`;
+          editorHtml = `<div class="inline-editor">
+            <div class="inline-editor-head">
+              <span>مرور ${dayObj ? dayObj.label : activeEdit}</span>
+              <button type="button" class="check-chip${entry.done ? " done" : ""}" data-action="toggle-round-done" data-id="${p.id}" data-store="${storeName}" data-day="${activeEdit}">
+                ${entry.done ? "✓ تم المرور" : "○ تحديد تم"}
+              </button>
+            </div>
+            <div class="preset-row-compact" dir="ltr">
+              ${ROUND_PRESETS.map((pr) =>
+                `<button type="button" class="chip chip-preset" data-action="append-round-preset" data-target="${inputId}" data-preset="${escapeHtml(pr)}">+ ${escapeHtml(pr)}</button>`
+              ).join("")}
+            </div>
+            <textarea id="${inputId}" rows="2" placeholder="اكتب تعليق المرور لهذا اليوم...">${escapeHtml(entry.note)}</textarea>
+            <div class="inline-editor-actions">
+              <button type="button" class="mini-btn" data-action="close-round">إغلاق</button>
+              <button type="button" class="btn-secondary" style="padding:6px 12px;" data-action="save-round" data-id="${p.id}" data-store="${storeName}" data-day="${activeEdit}">حفظ التعليق</button>
+            </div>
+          </div>`;
+        }
+
+        const timelineItems = daysList
+          .map((d) => ({ day: d, entry: normalizeRoundEntry(storeObj[d.key]) }))
+          .filter(({ entry }) => entry.note.trim());
+
+        const timelineHtml = timelineItems.length
+          ? `<div class="round-timeline">
+               ${timelineItems.map(({ day, entry }) =>
+                 `<div class="round-note-item">
+                    <strong>${day.label} ${entry.done ? "✓" : "○"}:</strong> ${escapeHtml(entry.note)}
+                    ${activeTeam && entry.by ? `<span class="round-note-meta">(${escapeHtml(entry.by)})</span>` : ""}
+                  </div>`
+               ).join("")}
+             </div>`
+          : "";
+
+        return `<div class="p-section">
+          <div class="p-section-label">${titleLabel} (اضغط على اليوم للتعليق وتأكيد المرور):</div>
+          <div class="round-grid">${buttonsHtml}</div>
+          ${editorHtml}
+          ${timelineHtml}
+        </div>`;
+      }
+
       const roundHtml = p.plan === "Sunday List"
-        ? `<div class="p-section">
-             <div class="p-section-label">المتابعة اليومية (المرور من الأربعاء للأحد صباحاً):</div>
-             <div class="round-grid">
-               ${ROUND_DAYS.map((d) => {
-                 const isDone = !!roundChecks[d.key];
-                 return `<button type="button" class="round-chip${isDone ? " done" : ""}" data-action="toggle-round" data-id="${p.id}" data-day="${d.key}">
-                   <span>${isDone ? "✓" : "○"}</span>
-                   <span>${d.label}</span>
-                 </button>`;
-               }).join("")}
-             </div>
-           </div>`
+        ? buildRoundSectionHtml("roundChecks", ROUND_DAYS, "المتابعة اليومية (الأربعاء للأحد ص)")
         : "";
 
       const fractureHtml = p.fracture
@@ -1089,6 +1232,7 @@
                  </button>`;
                }).join("")}
              </div>
+             ${buildRoundSectionHtml("postOpRoundNotes", POSTOP_ROUND_DAYS, "مرور ما بعد العملية اليومي")}
              <div class="postop-bar">
                ${!p.discharged
                  ? `<button type="button" class="status-action-btn discharge" data-action="discharge" data-id="${p.id}">✓ مستقر — تم الخروج</button>`
@@ -1175,6 +1319,29 @@
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     const action = btn.dataset.action;
+    if (action === "close-con-reply") {
+      openConsultReplyKey = null;
+      renderList();
+      return;
+    }
+    if (action === "close-round") {
+      openRoundEditor = null;
+      renderList();
+      return;
+    }
+    if (action === "append-round-preset") {
+      const target = el(btn.dataset.target);
+      const preset = btn.dataset.preset;
+      if (target && preset) {
+        const cur = target.value.trim();
+        if (!cur.includes(preset)) {
+          target.value = cur ? `${cur}, ${preset}` : preset;
+        }
+        target.focus();
+      }
+      return;
+    }
+
     const id = btn.dataset.id;
     const patient = patients.find((p) => p.id === id);
     if (!patient) return;
@@ -1191,19 +1358,67 @@
       touchPatient(patient);
       savePatients();
       renderList();
+    } else if (action === "open-con-reply") {
+      const idx = Number(btn.dataset.idx);
+      const edKey = `${id}|${idx}`;
+      openConsultReplyKey = openConsultReplyKey === edKey ? null : edKey;
+      renderList();
+      const inp = el(`conReplyInput_${id}_${idx}`);
+      if (inp) inp.focus();
+    } else if (action === "save-con-reply") {
+      const idx = Number(btn.dataset.idx);
+      const inp = el(`conReplyInput_${id}_${idx}`);
+      patient.consults[idx].reply = inp ? inp.value.trim() : "";
+      openConsultReplyKey = null;
+      touchPatient(patient);
+      savePatients();
+      renderList();
+      showToast("تم حفظ رد العرض ✓");
     } else if (action === "toggle-lab") {
       const idx = Number(btn.dataset.idx);
       patient.labs[idx].done = !patient.labs[idx].done;
       touchPatient(patient);
       savePatients();
       renderList();
-    } else if (action === "toggle-round") {
+    } else if (action === "open-round") {
+      const store = btn.dataset.store;
       const day = btn.dataset.day;
-      if (!patient.roundChecks) patient.roundChecks = {};
-      patient.roundChecks[day] = !patient.roundChecks[day];
+      if (openRoundEditor && openRoundEditor.patientId === id && openRoundEditor.store === store && openRoundEditor.dayKey === day) {
+        openRoundEditor = null;
+      } else {
+        openRoundEditor = { patientId: id, store, dayKey: day };
+      }
+      renderList();
+    } else if (action === "toggle-round-done") {
+      const store = btn.dataset.store;
+      const day = btn.dataset.day;
+      if (!patient[store]) patient[store] = {};
+      const entry = normalizeRoundEntry(patient[store][day]);
+      entry.done = !entry.done;
+      const ta = el(`roundNote_${id}_${store}_${day}`);
+      if (ta) entry.note = ta.value.trim();
+      entry.by = sbUser?.email ? sbUser.email.split("@")[0] : entry.by;
+      entry.at = new Date().toISOString();
+      patient[store][day] = entry;
       touchPatient(patient);
       savePatients();
       renderList();
+    } else if (action === "save-round") {
+      const store = btn.dataset.store;
+      const day = btn.dataset.day;
+      if (!patient[store]) patient[store] = {};
+      const entry = normalizeRoundEntry(patient[store][day]);
+      const ta = el(`roundNote_${id}_${store}_${day}`);
+      entry.note = ta ? ta.value.trim() : entry.note;
+      entry.done = true;
+      entry.by = sbUser?.email ? sbUser.email.split("@")[0] : entry.by;
+      entry.at = new Date().toISOString();
+      patient[store][day] = entry;
+      openRoundEditor = null;
+      touchPatient(patient);
+      savePatients();
+      renderList();
+      showToast("تم حفظ تعليق المرور ✓");
     } else if (action === "toggle-postop") {
       const key = btn.dataset.key;
       if (!patient.postOpChecks) patient.postOpChecks = {};
@@ -1261,12 +1476,14 @@
     patientAge.value = p.age || "";
     patientHgb.value = p.hgb || "";
     consultReply.value = p.consultReply || "";
+    legacyConsultReplyWrap.classList.toggle("hidden", !p.consultReply);
     fractureComment.value = p.fracture || "";
     specialNotes.value = p.notes || "";
     urgentToggle.checked = !!p.urgent;
     builderState = { side: new Set(), type: new Set(), site: new Set(), desc: new Set() };
     selectedImaging = new Set((p.imaging || []).map((i) => i.name));
     selectedConsults = new Set((p.consults || []).map((c) => c.name));
+    consultRepliesDraft = new Map((p.consults || []).map((c) => [c.name, c.reply || ""]));
     selectedLabs = new Set((p.labs || []).map((l) => l.name));
     selectedMeds = new Set(p.meds || p.antibiotics || []);
     manageMedsDelete = false;
@@ -1282,6 +1499,7 @@
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
     renderSelectableChips(consultChips, "consults", selectedConsults);
+    renderConsultRepliesForm();
     renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
     renderMedChips();
     switchView("addView");
@@ -1300,8 +1518,12 @@
       lines.push(`CT: ${ctList}`);
     }
     if ((p.consults || []).length) {
-      const consultList = p.consults.map((c) => `${c.name} ${c.done ? "✓" : "○"}`).join(", ");
-      lines.push(`Consults: ${consultList}`);
+      lines.push(`Consults:`);
+      p.consults.forEach((c) => {
+        const mark = c.done ? "✓" : "○";
+        const rep = c.reply ? `: ${c.reply}` : "";
+        lines.push(`- ${c.name} ${mark}${rep}`);
+      });
     }
     if (p.consultReply) lines.push(`Consult Reply: ${p.consultReply}`);
     if (p.notes) lines.push(`Notes: ${p.notes}`);
@@ -1442,11 +1664,23 @@
       (p.meds || p.antibiotics || []).join(" | "),
       (p.imaging || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
       (p.consults || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
-      p.consultReply || "",
+      [
+        ...(p.consults || []).filter((x) => x.reply).map((x) => `${x.name}: ${x.reply}`),
+        ...(p.consultReply ? [p.consultReply] : [])
+      ].join(" | "),
       p.plan === "Sunday List"
-        ? ROUND_DAYS.map((d) => `${d.label}: ${p.roundChecks?.[d.key] ? "✓" : "○"}`).join(" | ")
+        ? ROUND_DAYS.map((d) => {
+            const e = normalizeRoundEntry(p.roundChecks?.[d.key]);
+            return `${d.label}: ${e.done ? "✓" : "○"}${e.note ? ` (${e.note})` : ""}`;
+          }).join(" | ")
         : (p.plan === "Post-Op Ward"
-            ? POSTOP_CHECKS.map((d) => `${d.label}: ${p.postOpChecks?.[d.key] ? "✓" : "○"}`).join(" | ")
+            ? [
+                ...POSTOP_CHECKS.map((d) => `${d.label}: ${p.postOpChecks?.[d.key] ? "✓" : "○"}`),
+                ...POSTOP_ROUND_DAYS.map((d) => {
+                  const e = normalizeRoundEntry(p.postOpRoundNotes?.[d.key]);
+                  return e.done || e.note ? `${d.label}: ${e.done ? "✓" : "○"}${e.note ? ` (${e.note})` : ""}` : "";
+                }).filter(Boolean)
+              ].join(" | ")
             : ""),
       p.notes,
       formatTime(p.createdAt)

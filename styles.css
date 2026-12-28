@@ -315,6 +315,160 @@ html, body {
   color: var(--text-muted);
 }
 
+/* Per-Consult Replies */
+.consult-replies-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.consult-replies-form:empty {
+  display: none;
+}
+
+.consult-reply-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.consult-reply-row label {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--primary);
+  margin: 0;
+}
+
+.consult-reply-row input {
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  background: var(--surface);
+}
+
+.consult-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.consult-card-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 9px;
+  background: var(--surface-alt);
+}
+
+.consult-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.consult-reply-text {
+  margin-top: 5px;
+  font-size: 0.84rem;
+  color: var(--text);
+  padding-inline-start: 4px;
+  border-right: 3px solid var(--primary);
+  padding-right: 8px;
+  white-space: pre-wrap;
+}
+
+.inline-editor {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 11px;
+  border: 1.5px solid var(--primary);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inline-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.inline-editor textarea,
+.inline-editor input[type="text"] {
+  margin-top: 0;
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  min-height: 54px;
+}
+
+.inline-editor input[type="text"] {
+  min-height: 38px;
+}
+
+.inline-editor-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.preset-row-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.preset-row-compact .chip {
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: 0.76rem;
+}
+
+/* Round note dot indicator & timeline */
+.round-chip {
+  position: relative;
+}
+
+.round-chip.has-note::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f59e0b;
+  position: absolute;
+  top: 4px;
+  left: 4px;
+}
+
+.round-timeline {
+  margin-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.round-note-item {
+  font-size: 0.8rem;
+  background: var(--surface-alt);
+  border-right: 3px solid var(--done);
+  padding: 5px 8px;
+  border-radius: 6px;
+  line-height: 1.4;
+}
+
+.round-note-meta {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-inline-start: 4px;
+}
+
 .icon-btn {
   width: 42px;
   height: 42px;
