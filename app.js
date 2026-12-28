@@ -230,6 +230,7 @@
   const countEmergency = el("countEmergency");
   const countPostOp = el("countPostOp");
   const countSunday = el("countSunday");
+  const countPostponed = el("countPostponed");
   const countDischarged = el("countDischarged");
   const countUrgent = el("countUrgent");
   const countPaperwork = el("countPaperwork");
@@ -1056,8 +1057,9 @@
     const emergencyCount = patients.filter((p) => p.plan === "Emergency OR" && !p.discharged).length;
     const postOpCount = patients.filter((p) => p.plan === "Post-Op Ward" && !p.discharged).length;
     const sundayCount = patients.filter((p) => p.plan === "Sunday List" && !p.discharged).length;
+    const postponedCount = patients.filter((p) => p.plan === "Postponed" && !p.discharged).length;
     const dischargedCount = patients.filter((p) => !!p.discharged).length;
-    const paperworkPendingCount = patients.filter((p) => !p.discharged && (p.paperworkType ? !p.paperworkDone : (p.plan === "Sunday List" || p.plan === "Emergency OR"))).length;
+    const paperworkPendingCount = patients.filter((p) => !p.discharged && (p.paperworkType ? !p.paperworkDone : (p.plan === "Sunday List" || p.plan === "Emergency OR" || p.plan === "Postponed"))).length;
     const urgentCount = patients.filter((p) => p.urgent && !p.discharged).length;
     const pendingCount = patients.filter((p) => !p.discharged && hasPendingItems(p)).length;
     patientCountBadge.textContent = total;
@@ -1065,6 +1067,7 @@
     countEmergency.textContent = emergencyCount;
     countPostOp.textContent = postOpCount;
     countSunday.textContent = sundayCount;
+    countPostponed.textContent = postponedCount;
     countDischarged.textContent = dischargedCount;
     countPaperwork.textContent = paperworkPendingCount;
     countUrgent.textContent = urgentCount;
@@ -1089,8 +1092,9 @@
         if (activeFilter === "emergency" && (p.plan !== "Emergency OR" || p.discharged)) return false;
         if (activeFilter === "postop" && (p.plan !== "Post-Op Ward" || p.discharged)) return false;
         if (activeFilter === "sunday" && (p.plan !== "Sunday List" || p.discharged)) return false;
+        if (activeFilter === "postponed" && (p.plan !== "Postponed" || p.discharged)) return false;
         if (activeFilter === "discharged" && !p.discharged) return false;
-        if (activeFilter === "paperwork" && (p.discharged || (p.paperworkType ? p.paperworkDone : !(p.plan === "Sunday List" || p.plan === "Emergency OR")))) return false;
+        if (activeFilter === "paperwork" && (p.discharged || (p.paperworkType ? p.paperworkDone : !(p.plan === "Sunday List" || p.plan === "Emergency OR" || p.plan === "Postponed")))) return false;
         if (activeFilter === "urgent" && (!p.urgent || p.discharged)) return false;
         if (activeFilter === "pending" && (p.discharged || !hasPendingItems(p))) return false;
         if (!q) return true;
@@ -1287,7 +1291,17 @@
             ? `<div class="postop-bar">
                  <button type="button" class="status-action-btn" data-action="move-postop" data-id="${p.id}">تمت العملية ← نقل لمتابعة القسم</button>
                </div>`
-            : "");
+            : (p.plan === "Sunday List" && !p.discharged
+                ? `<div class="postop-bar">
+                     <button type="button" class="status-action-btn" data-action="move-postop" data-id="${p.id}">✓ دخل العملية ← متابعة قسم</button>
+                     <button type="button" class="status-action-btn postpone" data-action="postpone-pw" data-id="${p.id}">! تأجيل (بسبب الورق)</button>
+                   </div>`
+                : (p.plan === "Postponed" && !p.discharged
+                    ? `<div class="postop-bar">
+                         <button type="button" class="status-action-btn sunday" data-action="move-sunday" data-id="${p.id}">إرجاع لليست الأحد</button>
+                         <button type="button" class="status-action-btn" data-action="move-postop" data-id="${p.id}">✓ دخل العملية ← متابعة قسم</button>
+                       </div>`
+                    : "")));
 
       const notesHtml = p.notes
         ? `<div class="p-notes"><strong>ملاحظات:</strong> ${escapeHtml(p.notes)}</div>`
@@ -1315,9 +1329,10 @@
             ${p.plan === "Emergency OR" && !p.discharged ? `<span class="plan-tag emergency">عمليات طوارئ</span>` : ""}
             ${p.plan === "Sunday List" && !p.discharged ? `<span class="plan-tag sunday">ليست الأحد</span>` : ""}
             ${p.plan === "Post-Op Ward" && !p.discharged ? `<span class="plan-tag postop">متابعة قسم</span>` : ""}
+            ${p.plan === "Postponed" && !p.discharged ? `<span class="plan-tag postponed">مؤجل — ورق</span>` : ""}
             ${p.discharged ? `<span class="plan-tag discharged">تم الخروج</span>` : ""}
             ${!p.discharged && p.paperworkType ? `<button type="button" class="pw-badge${p.paperworkDone ? " ready" : ""}" data-action="toggle-pw" data-id="${p.id}">${p.paperworkDone ? "✓" : "!"} ${escapeHtml(p.paperworkType)} (${p.paperworkDone ? "جاهز" : "ناقص"})</button>` : ""}
-            ${!p.discharged && !p.paperworkType && (p.plan === "Sunday List" || p.plan === "Emergency OR") ? `<button type="button" class="pw-badge" data-action="edit" data-id="${p.id}">+ ورق العملية</button>` : ""}
+            ${!p.discharged && !p.paperworkType && (p.plan === "Sunday List" || p.plan === "Emergency OR" || p.plan === "Postponed") ? `<button type="button" class="pw-badge" data-action="edit" data-id="${p.id}">+ ورق العملية</button>` : ""}
           </div>
           <span class="p-time">${formatTime(p.createdAt)}</span>
         </div>
@@ -1480,6 +1495,19 @@
       savePatients();
       renderList();
       showToast("تم نقل الحالة لمتابعة القسم بعد العملية ✓");
+    } else if (action === "postpone-pw") {
+      patient.plan = "Postponed";
+      patient.paperworkDone = false;
+      touchPatient(patient);
+      savePatients();
+      renderList();
+      showToast("تم تأجيل الحالة بسبب الورق");
+    } else if (action === "move-sunday") {
+      patient.plan = "Sunday List";
+      touchPatient(patient);
+      savePatients();
+      renderList();
+      showToast("تم إرجاع الحالة لليست الأحد ✓");
     } else if (action === "discharge") {
       patient.discharged = true;
       patient.dischargedAt = new Date().toISOString();
@@ -1566,6 +1594,7 @@
     const ageText = p.age ? ` - ${p.age}y` : "";
     lines.push(`*${num}) ${p.name}*${ageText}`);
     if (p.fracture) lines.push(`Dx: ${p.fracture}`);
+    if (p.plan === "Postponed") lines.push(`Status: Postponed (Paperwork)`);
     if (p.paperworkType) {
       lines.push(`Paperwork: ${paperworkLabelEn(p.paperworkType)} ${p.paperworkDone ? "✓" : "○"}`);
     }
