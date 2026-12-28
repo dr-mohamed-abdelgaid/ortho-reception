@@ -778,6 +778,33 @@ textarea {
   color: #fff;
 }
 
+.plan-btn.pw-btn.selected {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #fff;
+}
+
+.pw-badge {
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  border: 1px solid var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pw-badge.ready {
+  border-color: var(--done);
+  background: var(--done-soft);
+  color: var(--done);
+}
+
 .plan-tag {
   font-size: 0.72rem;
   font-weight: 800;

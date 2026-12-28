@@ -139,7 +139,9 @@
   let openRoundEditor = null; // { patientId, store: "roundChecks"|"postOpRoundNotes", dayKey }
   let selectedLabs = new Set();
   let selectedMeds = new Set();
-  let selectedPlan = ""; // "" | "Emergency OR" | "Sunday List"
+  let selectedPlan = ""; // "" | "Emergency OR" | "Sunday List" | "Post-Op Ward"
+  let selectedPaperworkType = ""; // "" | "قرار وزاري" | "تأمين صحي" | "نقدي / أخرى"
+  let selectedPaperworkDone = false;
   let draftImages = []; // [{ id, dataUrl }]
   let removedImageIds = new Set();
   let lightboxState = { dataUrl: "", filename: "xray.jpg", text: "" };
@@ -230,7 +232,9 @@
   const countSunday = el("countSunday");
   const countDischarged = el("countDischarged");
   const countUrgent = el("countUrgent");
+  const countPaperwork = el("countPaperwork");
   const countPending = el("countPending");
+  const paperworkDoneBtn = el("paperworkDoneBtn");
   const toast = el("toast");
 
   function loadJson(key, fallback) {
@@ -762,6 +766,36 @@
     });
   });
 
+  // Pre-Op Paperwork Controls
+  function paperworkLabelEn(type) {
+    if (type === "قرار وزاري") return "Ministerial Decree";
+    if (type === "تأمين صحي") return "Health Insurance";
+    if (type === "نقدي / أخرى") return "Cash / Other";
+    return type;
+  }
+
+  function renderPaperworkControls() {
+    document.querySelectorAll("[data-pw]").forEach((btn) => {
+      btn.classList.toggle("selected", btn.dataset.pw === selectedPaperworkType);
+    });
+    paperworkDoneBtn.classList.toggle("done", selectedPaperworkDone);
+    paperworkDoneBtn.textContent = selectedPaperworkDone ? "✓ الورق جاهز" : "○ الورق ناقص";
+  }
+
+  document.querySelectorAll("[data-pw]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pw = btn.dataset.pw;
+      selectedPaperworkType = selectedPaperworkType === pw ? "" : pw;
+      if (!selectedPaperworkType) selectedPaperworkDone = false;
+      renderPaperworkControls();
+    });
+  });
+
+  paperworkDoneBtn.addEventListener("click", () => {
+    selectedPaperworkDone = !selectedPaperworkDone;
+    renderPaperworkControls();
+  });
+
   // Custom Chip Adders
   document.querySelectorAll(".add-custom-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -873,9 +907,12 @@
     selectedMeds = new Set();
     manageMedsDelete = false;
     selectedPlan = "";
+    selectedPaperworkType = "";
+    selectedPaperworkDone = false;
     draftImages = [];
     removedImageIds = new Set();
     renderPlanButtons();
+    renderPaperworkControls();
     renderDraftPhotos();
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
@@ -947,6 +984,8 @@
         existing.notes = notes;
         existing.urgent = urgent;
         existing.plan = selectedPlan;
+        existing.paperworkType = selectedPaperworkType;
+        existing.paperworkDone = selectedPaperworkDone;
         existing.roundChecks = existing.roundChecks || {};
         existing.postOpChecks = existing.postOpChecks || {};
         existing.postOpRoundNotes = existing.postOpRoundNotes || {};
@@ -984,6 +1023,8 @@
       notes,
       urgent,
       plan: selectedPlan,
+      paperworkType: selectedPaperworkType,
+      paperworkDone: selectedPaperworkDone,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       updatedBy: sbUser?.email ? sbUser.email.split("@")[0] : ""
@@ -1016,6 +1057,7 @@
     const postOpCount = patients.filter((p) => p.plan === "Post-Op Ward" && !p.discharged).length;
     const sundayCount = patients.filter((p) => p.plan === "Sunday List" && !p.discharged).length;
     const dischargedCount = patients.filter((p) => !!p.discharged).length;
+    const paperworkPendingCount = patients.filter((p) => !p.discharged && (p.paperworkType ? !p.paperworkDone : (p.plan === "Sunday List" || p.plan === "Emergency OR"))).length;
     const urgentCount = patients.filter((p) => p.urgent && !p.discharged).length;
     const pendingCount = patients.filter((p) => !p.discharged && hasPendingItems(p)).length;
     patientCountBadge.textContent = total;
@@ -1024,6 +1066,7 @@
     countPostOp.textContent = postOpCount;
     countSunday.textContent = sundayCount;
     countDischarged.textContent = dischargedCount;
+    countPaperwork.textContent = paperworkPendingCount;
     countUrgent.textContent = urgentCount;
     countPending.textContent = pendingCount;
   }
@@ -1047,6 +1090,7 @@
         if (activeFilter === "postop" && (p.plan !== "Post-Op Ward" || p.discharged)) return false;
         if (activeFilter === "sunday" && (p.plan !== "Sunday List" || p.discharged)) return false;
         if (activeFilter === "discharged" && !p.discharged) return false;
+        if (activeFilter === "paperwork" && (p.discharged || (p.paperworkType ? p.paperworkDone : !(p.plan === "Sunday List" || p.plan === "Emergency OR")))) return false;
         if (activeFilter === "urgent" && (!p.urgent || p.discharged)) return false;
         if (activeFilter === "pending" && (p.discharged || !hasPendingItems(p))) return false;
         if (!q) return true;
@@ -1272,6 +1316,8 @@
             ${p.plan === "Sunday List" && !p.discharged ? `<span class="plan-tag sunday">ليست الأحد</span>` : ""}
             ${p.plan === "Post-Op Ward" && !p.discharged ? `<span class="plan-tag postop">متابعة قسم</span>` : ""}
             ${p.discharged ? `<span class="plan-tag discharged">تم الخروج</span>` : ""}
+            ${!p.discharged && p.paperworkType ? `<button type="button" class="pw-badge${p.paperworkDone ? " ready" : ""}" data-action="toggle-pw" data-id="${p.id}">${p.paperworkDone ? "✓" : "!"} ${escapeHtml(p.paperworkType)} (${p.paperworkDone ? "جاهز" : "ناقص"})</button>` : ""}
+            ${!p.discharged && !p.paperworkType && (p.plan === "Sunday List" || p.plan === "Emergency OR") ? `<button type="button" class="pw-badge" data-action="edit" data-id="${p.id}">+ ورق العملية</button>` : ""}
           </div>
           <span class="p-time">${formatTime(p.createdAt)}</span>
         </div>
@@ -1441,6 +1487,12 @@
       savePatients();
       renderList();
       showToast(`تم تسجيل خروج "${patient.name}" ✓`);
+    } else if (action === "toggle-pw") {
+      patient.paperworkDone = !patient.paperworkDone;
+      touchPatient(patient);
+      savePatients();
+      renderList();
+      showToast(patient.paperworkDone ? "تم تأكيد جاهزية الورق ✓" : "تم تعديل الورق إلى ناقص");
     } else if (action === "reopen") {
       patient.discharged = false;
       patient.dischargedAt = null;
@@ -1488,6 +1540,8 @@
     selectedMeds = new Set(p.meds || p.antibiotics || []);
     manageMedsDelete = false;
     selectedPlan = p.plan || "";
+    selectedPaperworkType = p.paperworkType || "";
+    selectedPaperworkDone = !!p.paperworkDone;
     draftImages = [];
     removedImageIds = new Set();
     for (const imgId of p.imageIds || []) {
@@ -1495,6 +1549,7 @@
       if (dataUrl) draftImages.push({ id: imgId, dataUrl, persisted: true });
     }
     renderPlanButtons();
+    renderPaperworkControls();
     renderDraftPhotos();
     renderBuilderChips();
     renderSelectableChips(imagingChips, "imaging", selectedImaging);
@@ -1511,6 +1566,9 @@
     const ageText = p.age ? ` - ${p.age}y` : "";
     lines.push(`*${num}) ${p.name}*${ageText}`);
     if (p.fracture) lines.push(`Dx: ${p.fracture}`);
+    if (p.paperworkType) {
+      lines.push(`Paperwork: ${paperworkLabelEn(p.paperworkType)} ${p.paperworkDone ? "✓" : "○"}`);
+    }
     if (p.hgb) lines.push(`HGB: ${p.hgb}`);
     const ctItems = (p.imaging || []).filter((i) => /\bct\b/i.test(i.name));
     if (ctItems.length) {
@@ -1649,12 +1707,13 @@
       showToast("لا توجد حالات للتصدير");
       return;
     }
-    const headers = ["#", "الحالة", "الخطة", "الخروج", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "الأدوية", "الأشعات المطلوبة", "العروض المطلوبة", "رد العرض", "المتابعة اليومية / ما بعد العملية", "ملاحظات خاصة", "وقت التسجيل"];
+    const headers = ["#", "الحالة", "الخطة", "ورق العملية", "الخروج", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "الأدوية", "الأشعات المطلوبة", "العروض المطلوبة", "رد العرض", "المتابعة اليومية / ما بعد العملية", "ملاحظات خاصة", "وقت التسجيل"];
     const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = patients.map((p, i) => [
       i + 1,
       p.urgent ? "عاجل" : "عادي",
       p.plan || "",
+      p.paperworkType ? `${p.paperworkType} (${p.paperworkDone ? "جاهز" : "ناقص"})` : "",
       p.discharged ? "تم الخروج" : "منوم",
       p.name,
       p.age,
