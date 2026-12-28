@@ -1132,7 +1132,18 @@
 
     filtered.forEach((p, idx) => {
       const card = document.createElement("article");
-      card.className = "p-card" + (p.urgent && !p.discharged ? " urgent" : "") + (p.discharged ? " is-discharged" : "");
+      const planClass = p.discharged
+        ? ""
+        : p.plan === "Emergency OR"
+          ? " plan-emergency"
+          : p.plan === "Sunday List"
+            ? " plan-sunday"
+            : p.plan === "Post-Op Ward"
+              ? " plan-postop"
+              : p.plan === "Postponed"
+                ? " plan-postponed"
+                : "";
+      card.className = "p-card" + planClass + (p.urgent && !p.discharged ? " urgent" : "") + (p.discharged ? " is-discharged" : "");
 
       const imagingHtml = (p.imaging || []).length
         ? `<div class="p-section">
