@@ -91,6 +91,18 @@
     "Ready for OR"
   ];
 
+  const VIRUS_OPTIONS = ["HCV", "HBV", "HIV"];
+
+  const MEDICAL_HISTORY_CHIPS = [
+    "DM",
+    "HTN",
+    "IHD",
+    "Asthma / COPD",
+    "CKD",
+    "CLD",
+    "Anticoagulant"
+  ];
+
   const DEFAULT_CONSULTS = [
     "أوعية دموية",
     "تجميل",
@@ -138,6 +150,7 @@
   let openConsultReplyKey = null; // `${patientId}|${consultIdx}`
   let openRoundEditor = null; // { patientId, store: "roundChecks"|"postOpRoundNotes", dayKey }
   let selectedLabs = new Set();
+  let selectedViruses = new Set();
   let selectedMeds = new Set();
   let selectedPlan = ""; // "" | "Emergency OR" | "Sunday List" | "Post-Op Ward"
   let selectedPaperworkType = ""; // "" | "قرار وزاري" | "تأمين صحي" | "نقدي / أخرى"
@@ -201,6 +214,10 @@
   const labChips = el("labChips");
   const patientHgb = el("patientHgb");
   const patientInr = el("patientInr");
+  const virusChips = el("virusChips");
+  const medicalHistoryChips = el("medicalHistoryChips");
+  const medicalHistory = el("medicalHistory");
+  const surgicalHistory = el("surgicalHistory");
   const medChips = el("medChips");
   const toggleAddMedBtn = el("toggleAddMedBtn");
   const toggleDeleteMedsBtn = el("toggleDeleteMedsBtn");
@@ -212,11 +229,15 @@
   const draftPhotosGrid = el("draftPhotosGrid");
   const draftPhotosCount = el("draftPhotosCount");
   const lightbox = el("lightbox");
+  const lightboxBody = el("lightboxBody");
   const lightboxImg = el("lightboxImg");
   const lightboxTitle = el("lightboxTitle");
   const lightboxClose = el("lightboxClose");
   const lightboxShareBtn = el("lightboxShareBtn");
   const lightboxDownloadBtn = el("lightboxDownloadBtn");
+  const zoomOutBtn = el("zoomOutBtn");
+  const zoomInBtn = el("zoomInBtn");
+  const zoomResetBtn = el("zoomResetBtn");
   const notePresets = el("notePresets");
   const specialNotes = el("specialNotes");
   const urgentToggle = el("urgentToggle");
@@ -224,6 +245,7 @@
   const saveBtnLabel = el("saveBtnLabel");
 
   const searchInput = el("searchInput");
+  const searchClearBtn = el("searchClearBtn");
   const patientList = el("patientList");
   const emptyState = el("emptyState");
   const printMeta = el("printMeta");
@@ -235,6 +257,7 @@
   const countDischarged = el("countDischarged");
   const countUrgent = el("countUrgent");
   const countPaperwork = el("countPaperwork");
+  const countVirus = el("countVirus");
   const countPending = el("countPending");
   const paperworkDoneBtn = el("paperworkDoneBtn");
   const toast = el("toast");
@@ -434,9 +457,106 @@
     e.target.value = "";
   });
 
-  // Lightbox
+  // Lightbox with Zoom & Pan (buttons, wheel, double-tap, pinch, drag)
+  let zoomScale = 1;
+  let panX = 0;
+  let panY = 0;
+  let dragStart = null;
+  let pinchStartDist = 0;
+  let pinchStartScale = 1;
+  let lastTapTs = 0;
+
+  function applyLightboxTransform() {
+    if (zoomScale <= 1) {
+      zoomScale = 1;
+      panX = 0;
+      panY = 0;
+    }
+    lightboxImg.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
+    zoomResetBtn.textContent = `${Math.round(zoomScale * 100)}%`;
+  }
+
+  function setLightboxZoom(nextScale) {
+    zoomScale = Math.min(4, Math.max(1, Number(nextScale.toFixed(2))));
+    if (zoomScale === 1) {
+      panX = 0;
+      panY = 0;
+    }
+    applyLightboxTransform();
+  }
+
+  zoomInBtn.addEventListener("click", () => setLightboxZoom(zoomScale + 0.5));
+  zoomOutBtn.addEventListener("click", () => setLightboxZoom(zoomScale - 0.5));
+  zoomResetBtn.addEventListener("click", () => setLightboxZoom(1));
+
+  lightboxBody.addEventListener("wheel", (e) => {
+    if (lightbox.classList.contains("hidden")) return;
+    e.preventDefault();
+    setLightboxZoom(zoomScale + (e.deltaY < 0 ? 0.25 : -0.25));
+  }, { passive: false });
+
+  lightboxBody.addEventListener("dblclick", () => {
+    setLightboxZoom(zoomScale > 1.2 ? 1 : 2.5);
+  });
+
+  lightboxBody.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDist = Math.hypot(dx, dy);
+      pinchStartScale = zoomScale;
+      dragStart = null;
+    } else if (e.touches.length === 1) {
+      const now = Date.now();
+      if (now - lastTapTs < 280) {
+        setLightboxZoom(zoomScale > 1.2 ? 1 : 2.5);
+        lastTapTs = 0;
+        return;
+      }
+      lastTapTs = now;
+      if (zoomScale > 1) {
+        dragStart = { x: e.touches[0].clientX - panX, y: e.touches[0].clientY - panY };
+      }
+    }
+  }, { passive: true });
+
+  lightboxBody.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2 && pinchStartDist > 0) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      setLightboxZoom(pinchStartScale * (dist / pinchStartDist));
+    } else if (e.touches.length === 1 && dragStart && zoomScale > 1) {
+      panX = e.touches[0].clientX - dragStart.x;
+      panY = e.touches[0].clientY - dragStart.y;
+      applyLightboxTransform();
+    }
+  }, { passive: true });
+
+  lightboxBody.addEventListener("touchend", () => {
+    dragStart = null;
+    pinchStartDist = 0;
+  });
+
+  lightboxBody.addEventListener("mousedown", (e) => {
+    if (zoomScale <= 1) return;
+    dragStart = { x: e.clientX - panX, y: e.clientY - panY };
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!dragStart || lightbox.classList.contains("hidden")) return;
+    panX = e.clientX - dragStart.x;
+    panY = e.clientY - dragStart.y;
+    applyLightboxTransform();
+  });
+
+  window.addEventListener("mouseup", () => {
+    dragStart = null;
+  });
+
   function openLightbox(dataUrl, title, filename, shareText) {
     lightboxState = { dataUrl, filename: filename || "xray.jpg", text: shareText || "" };
+    setLightboxZoom(1);
     lightboxImg.src = dataUrl;
     lightboxTitle.textContent = title || "صورة الأشعة";
     lightboxDownloadBtn.href = dataUrl;
@@ -447,6 +567,7 @@
   function closeLightbox() {
     lightbox.classList.add("hidden");
     lightboxImg.src = "";
+    setLightboxZoom(1);
   }
 
   lightboxClose.addEventListener("click", closeLightbox);
@@ -739,6 +860,38 @@
     }
   });
 
+  function renderVirusChips() {
+    virusChips.innerHTML = "";
+    VIRUS_OPTIONS.forEach((v) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip virus-chip" + (selectedViruses.has(v) ? " selected" : "");
+      btn.textContent = v;
+      btn.addEventListener("click", () => {
+        if (selectedViruses.has(v)) selectedViruses.delete(v);
+        else selectedViruses.add(v);
+        btn.classList.toggle("selected");
+      });
+      virusChips.appendChild(btn);
+    });
+  }
+
+  function renderMedicalHistoryChips() {
+    medicalHistoryChips.innerHTML = "";
+    MEDICAL_HISTORY_CHIPS.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip chip-preset";
+      btn.textContent = "+ " + item;
+      btn.addEventListener("click", () => {
+        const cur = medicalHistory.value.trim();
+        if (cur.includes(item)) return;
+        medicalHistory.value = cur ? `${cur}, ${item}` : item;
+      });
+      medicalHistoryChips.appendChild(btn);
+    });
+  }
+
   function renderNotePresets() {
     notePresets.innerHTML = "";
     NOTE_PRESETS.forEach((preset) => {
@@ -899,6 +1052,8 @@
     patientAge.value = "";
     patientHgb.value = "";
     patientInr.value = "";
+    medicalHistory.value = "";
+    surgicalHistory.value = "";
     consultReply.value = "";
     legacyConsultReplyWrap.classList.add("hidden");
     fractureComment.value = "";
@@ -909,6 +1064,7 @@
     selectedConsults = new Set();
     consultRepliesDraft = new Map();
     selectedLabs = new Set();
+    selectedViruses = new Set();
     selectedMeds = new Set();
     manageMedsDelete = false;
     selectedPlan = "";
@@ -924,6 +1080,7 @@
     renderSelectableChips(consultChips, "consults", selectedConsults);
     renderConsultRepliesForm();
     renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
+    renderVirusChips();
     renderMedChips();
   }
 
@@ -944,6 +1101,8 @@
     const age = patientAge.value.trim();
     const hgb = patientHgb.value.trim();
     const inr = patientInr.value.trim();
+    const medHx = medicalHistory.value.trim();
+    const surgHx = surgicalHistory.value.trim();
     const reply = consultReply.value.trim();
     const fracture = fractureComment.value.trim();
     const notes = specialNotes.value.trim();
@@ -986,6 +1145,9 @@
         }));
         existing.consultReply = reply;
         existing.labs = [...selectedLabs].map((n) => ({ name: n, done: !!oldLabDone.get(n) }));
+        existing.viruses = [...selectedViruses];
+        existing.medicalHistory = medHx;
+        existing.surgicalHistory = surgHx;
         existing.meds = [...selectedMeds];
         delete existing.antibiotics;
         existing.notes = notes;
@@ -1021,11 +1183,16 @@
       })),
       consultReply: reply,
       labs: [...selectedLabs].map((n) => ({ name: n, done: false })),
+      viruses: [...selectedViruses],
+      medicalHistory: medHx,
+      surgicalHistory: surgHx,
       meds: [...selectedMeds],
       roundChecks: {},
       postOpChecks: {},
       postOpRoundNotes: {},
+      postOpImageIds: [],
       discharged: false,
+      dischargeType: "",
       dischargedAt: null,
       imageIds: savedImageIds,
       notes,
@@ -1067,6 +1234,7 @@
     const postponedCount = patients.filter((p) => p.plan === "Postponed" && !p.discharged).length;
     const dischargedCount = patients.filter((p) => !!p.discharged).length;
     const paperworkPendingCount = patients.filter((p) => !p.discharged && (p.paperworkType ? !p.paperworkDone : (p.plan === "Sunday List" || p.plan === "Emergency OR" || p.plan === "Postponed"))).length;
+    const virusCount = patients.filter((p) => (p.viruses || []).length > 0).length;
     const urgentCount = patients.filter((p) => p.urgent && !p.discharged).length;
     const pendingCount = patients.filter((p) => !p.discharged && hasPendingItems(p)).length;
     patientCountBadge.textContent = total;
@@ -1077,6 +1245,7 @@
     countPostponed.textContent = postponedCount;
     countDischarged.textContent = dischargedCount;
     countPaperwork.textContent = paperworkPendingCount;
+    countVirus.textContent = virusCount;
     countUrgent.textContent = urgentCount;
     countPending.textContent = pendingCount;
   }
@@ -1090,10 +1259,55 @@
     });
   });
 
-  searchInput.addEventListener("input", renderList);
+  function normalizeSearchText(str) {
+    return String(str || "")
+      .toLowerCase()
+      .replace(/[أإآ]/g, "ا")
+      .replace(/ة/g, "ه")
+      .replace(/ى/g, "ي")
+      .trim();
+  }
+
+  function getDayKey(iso) {
+    const d = iso ? new Date(iso) : new Date();
+    if (isNaN(d.getTime())) return "unknown";
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function formatDayGroupLabel(dayKey) {
+    if (dayKey === "unknown") return "تاريخ غير معروف";
+    const [y, m, d] = dayKey.split("-").map(Number);
+    const target = new Date(y, m - 1, d);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffDays = Math.round((today - target) / 86400000);
+    const formatted = target.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    if (diffDays === 0) return `اليوم — ${formatted}`;
+    if (diffDays === 1) return `أمس — ${formatted}`;
+    return formatted;
+  }
+
+  function formatFollowUpDate(dischargedIso, days = 14) {
+    const d = dischargedIso ? new Date(dischargedIso) : null;
+    if (!d || isNaN(d.getTime())) return "";
+    d.setDate(d.getDate() + days);
+    return d.toLocaleDateString("ar-EG", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  }
+
+  searchInput.addEventListener("input", () => {
+    searchClearBtn.classList.toggle("hidden", !searchInput.value.trim());
+    renderList();
+  });
+
+  searchClearBtn.addEventListener("click", () => {
+    searchInput.value = "";
+    searchClearBtn.classList.add("hidden");
+    renderList();
+    searchInput.focus();
+  });
 
   function getFilteredPatients() {
-    const q = searchInput.value.trim().toLowerCase();
+    const q = normalizeSearchText(searchInput.value);
     return patients
       .filter((p) => {
         if (activeFilter === "emergency" && (p.plan !== "Emergency OR" || p.discharged)) return false;
@@ -1102,25 +1316,39 @@
         if (activeFilter === "postponed" && (p.plan !== "Postponed" || p.discharged)) return false;
         if (activeFilter === "discharged" && !p.discharged) return false;
         if (activeFilter === "paperwork" && (p.discharged || (p.paperworkType ? p.paperworkDone : !(p.plan === "Sunday List" || p.plan === "Emergency OR" || p.plan === "Postponed")))) return false;
+        if (activeFilter === "virus" && !(p.viruses || []).length) return false;
         if (activeFilter === "urgent" && (!p.urgent || p.discharged)) return false;
         if (activeFilter === "pending" && (p.discharged || !hasPendingItems(p))) return false;
         if (!q) return true;
-        const haystack = [
+        const haystack = normalizeSearchText([
           p.name,
           p.age,
           p.hgb || "",
+          p.inr || "",
           p.fracture,
           p.plan || "",
+          p.paperworkType || "",
+          p.medicalHistory || "",
+          p.surgicalHistory || "",
+          ...(p.viruses || []),
           p.consultReply || "",
           p.notes,
           ...(p.imaging || []).map((i) => i.name),
           ...(p.consults || []).map((c) => `${c.name} ${c.reply || ""}`),
           ...(p.labs || []).map((l) => l.name),
-          ...(p.meds || p.antibiotics || [])
-        ].join(" ").toLowerCase();
+          ...(p.meds || p.antibiotics || []),
+          formatDayGroupLabel(getDayKey(p.createdAt))
+        ].join(" "));
         return haystack.includes(q);
       })
-      .sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent));
+      .sort((a, b) => {
+        const da = getDayKey(a.createdAt);
+        const db = getDayKey(b.createdAt);
+        if (da !== db) return db.localeCompare(da);
+        const uDiff = Number(!!b.urgent && !b.discharged) - Number(!!a.urgent && !a.discharged);
+        if (uDiff !== 0) return uDiff;
+        return (Date.parse(b.createdAt || 0) || 0) - (Date.parse(a.createdAt || 0) || 0);
+      });
   }
 
   // Render List
@@ -1130,7 +1358,23 @@
     patientList.innerHTML = "";
     emptyState.classList.toggle("hidden", filtered.length > 0);
 
-    filtered.forEach((p, idx) => {
+    // Group patients by registration day (newest day first)
+    const groups = new Map();
+    filtered.forEach((p) => {
+      const k = getDayKey(p.createdAt);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(p);
+    });
+
+    let globalIdx = 0;
+    for (const [dayKey, dayPatients] of groups.entries()) {
+      const dayHeader = document.createElement("div");
+      dayHeader.className = "day-group-header";
+      dayHeader.innerHTML = `<span>${escapeHtml(formatDayGroupLabel(dayKey))}</span><span class="day-group-count">${dayPatients.length} حالة</span>`;
+      patientList.appendChild(dayHeader);
+
+      dayPatients.forEach((p) => {
+        const idx = globalIdx++;
       const card = document.createElement("article");
       const planClass = p.discharged
         ? ""
@@ -1301,6 +1545,42 @@
         ? `<div class="p-fracture">${escapeHtml(p.fracture)}</div>`
         : "";
 
+      const postOpPhotosHtml = (p.plan === "Post-Op Ward" || (p.postOpImageIds || []).length)
+        ? `<div class="p-section">
+             <div class="p-section-label">صور الأشعة بعد العملية (${(p.postOpImageIds || []).length}):</div>
+             <div class="postop-photo-actions">
+               <label class="photo-btn camera-btn">
+                 <span>📷 تصوير بعد العملية</span>
+                 <input type="file" accept="image/*" capture="environment" data-postop-photo="1" data-id="${p.id}" hidden />
+               </label>
+               <label class="photo-btn gallery-btn">
+                 <span>🖼️ معرض بعد العملية</span>
+                 <input type="file" accept="image/*" multiple data-postop-photo="1" data-id="${p.id}" hidden />
+               </label>
+             </div>
+             <div class="photos-grid" data-postop-photos-for="${p.id}"></div>
+           </div>`
+        : "";
+
+      const historyHtml = (p.medicalHistory || p.surgicalHistory)
+        ? `<div class="history-box">
+             ${p.medicalHistory ? `<div><strong>Medical Hx:</strong> ${escapeHtml(p.medicalHistory)}</div>` : ""}
+             ${p.surgicalHistory ? `<div><strong>Surgical Hx:</strong> ${escapeHtml(p.surgicalHistory)}</div>` : ""}
+           </div>`
+        : "";
+
+      const virusBannerHtml = (p.viruses || []).length
+        ? `<div class="virus-alert-strip" dir="ltr">⚠ POSITIVE VIROLOGY: ${escapeHtml(p.viruses.join(" / "))}</div>`
+        : "";
+
+      const followUpHtml = p.discharged && p.dischargedAt
+        ? `<div class="followup-banner">
+             ${p.dischargeType === "DAMA" ? "خروج حسب الطلب (DAMA) — " : "تاريخ الخروج: "}
+             ${escapeHtml(new Date(p.dischargedAt).toLocaleDateString("ar-EG", { day: "numeric", month: "short", year: "numeric" }))}
+             ${formatFollowUpDate(p.dischargedAt, 14) ? ` | متابعة العيادة (بعد أسبوعين): ${escapeHtml(formatFollowUpDate(p.dischargedAt, 14))}` : ""}
+           </div>`
+        : "";
+
       const postOpChecks = p.postOpChecks || {};
       const postOpHtml = p.plan === "Post-Op Ward"
         ? `<div class="p-section">
@@ -1316,25 +1596,35 @@
              ${buildRoundSectionHtml("postOpRoundNotes", POSTOP_ROUND_DAYS, "مرور ما بعد العملية اليومي")}
              <div class="postop-bar">
                ${!p.discharged
-                 ? `<button type="button" class="status-action-btn discharge" data-action="discharge" data-id="${p.id}">✓ مستقر — تم الخروج</button>`
+                 ? `<button type="button" class="status-action-btn discharge" data-action="discharge" data-id="${p.id}">✓ مستقر — تم الخروج</button>
+                    <button type="button" class="status-action-btn dama" data-action="discharge-dama" data-id="${p.id}">خروج حسب الطلب</button>`
                  : `<button type="button" class="status-action-btn reopen" data-action="reopen" data-id="${p.id}">إلغاء الخروج (إرجاع للقسم)</button>`}
              </div>
            </div>`
         : (p.plan === "Emergency OR" && !p.discharged
             ? `<div class="postop-bar">
                  <button type="button" class="status-action-btn" data-action="move-postop" data-id="${p.id}">تمت العملية ← نقل لمتابعة القسم</button>
+                 <button type="button" class="status-action-btn dama" data-action="discharge-dama" data-id="${p.id}">خروج حسب الطلب</button>
                </div>`
             : (p.plan === "Sunday List" && !p.discharged
                 ? `<div class="postop-bar">
                      <button type="button" class="status-action-btn" data-action="move-postop" data-id="${p.id}">✓ دخل العملية ← متابعة قسم</button>
                      <button type="button" class="status-action-btn postpone" data-action="postpone-pw" data-id="${p.id}">! تأجيل (بسبب الورق)</button>
+                     <button type="button" class="status-action-btn dama" data-action="discharge-dama" data-id="${p.id}">خروج حسب الطلب</button>
                    </div>`
                 : (p.plan === "Postponed" && !p.discharged
                     ? `<div class="postop-bar">
                          <button type="button" class="status-action-btn sunday" data-action="move-sunday" data-id="${p.id}">إرجاع لليست الأحد</button>
                          <button type="button" class="status-action-btn" data-action="move-postop" data-id="${p.id}">✓ دخل العملية ← متابعة قسم</button>
+                         <button type="button" class="status-action-btn dama" data-action="discharge-dama" data-id="${p.id}">خروج حسب الطلب</button>
                        </div>`
-                    : "")));
+                    : (!p.discharged
+                        ? `<div class="postop-bar">
+                             <button type="button" class="status-action-btn dama" data-action="discharge-dama" data-id="${p.id}">خروج حسب الطلب</button>
+                           </div>`
+                        : `<div class="postop-bar">
+                             <button type="button" class="status-action-btn reopen" data-action="reopen" data-id="${p.id}">إلغاء الخروج</button>
+                           </div>`))));
 
       const notesHtml = p.notes
         ? `<div class="p-notes"><strong>ملاحظات:</strong> ${escapeHtml(p.notes)}</div>`
@@ -1352,6 +1642,7 @@
         : "";
 
       card.innerHTML = `
+        ${virusBannerHtml}
         <div class="p-head">
           <div class="p-title">
             <span class="p-num">#${idx + 1}</span>
@@ -1364,20 +1655,23 @@
             ${p.plan === "Sunday List" && !p.discharged ? `<span class="plan-tag sunday">ليست الأحد</span>` : ""}
             ${p.plan === "Post-Op Ward" && !p.discharged ? `<span class="plan-tag postop">متابعة قسم</span>` : ""}
             ${p.plan === "Postponed" && !p.discharged ? `<span class="plan-tag postponed">مؤجل — ورق</span>` : ""}
-            ${p.discharged ? `<span class="plan-tag discharged">تم الخروج</span>` : ""}
+            ${p.discharged ? `<span class="plan-tag ${p.dischargeType === "DAMA" ? "dama" : "discharged"}">${p.dischargeType === "DAMA" ? "خروج حسب الطلب" : "تم الخروج"}</span>` : ""}
             ${!p.discharged && p.paperworkType ? `<button type="button" class="pw-badge${p.paperworkDone ? " ready" : ""}" data-action="toggle-pw" data-id="${p.id}">${p.paperworkDone ? "✓" : "!"} ${escapeHtml(p.paperworkType)} (${p.paperworkDone ? "جاهز" : "ناقص"})</button>` : ""}
             ${!p.discharged && !p.paperworkType && (p.plan === "Sunday List" || p.plan === "Emergency OR" || p.plan === "Postponed") ? `<button type="button" class="pw-badge" data-action="edit" data-id="${p.id}">+ ورق العملية</button>` : ""}
           </div>
           <span class="p-time">${formatTime(p.createdAt)}</span>
         </div>
         ${fractureHtml}
+        ${historyHtml}
         ${imagingHtml}
         ${photosHtml}
+        ${postOpPhotosHtml}
         ${labsHtml}
         ${medsHtml}
         ${consultsHtml}
         ${roundHtml}
         ${postOpHtml}
+        ${followUpHtml}
         ${notesHtml}
         ${updatedByHtml}
         <div class="p-actions">
@@ -1402,13 +1696,60 @@
           img.alt = `أشعة ${p.name} ${pi + 1}`;
           wrap.appendChild(img);
           wrap.addEventListener("click", () => {
-            openLightbox(dataUrl, `${p.name} — صورة ${pi + 1}`, `xray-${p.name}-${pi + 1}.jpg`, shareText);
+            openLightbox(dataUrl, `${p.name} — قبل العملية ${pi + 1}`, `xray-pre-${p.name}-${pi + 1}.jpg`, shareText);
           });
           grid.appendChild(wrap);
         });
       }
-    });
+
+      if ((p.postOpImageIds || []).length) {
+        const grid = card.querySelector(`[data-postop-photos-for="${p.id}"]`);
+        const shareText = formatPatientBlock(p, idx + 1);
+        if (grid) {
+          p.postOpImageIds.forEach(async (imgId, pi) => {
+            const dataUrl = await getImageWithRemoteFallback(imgId);
+            if (!dataUrl || !grid.isConnected) return;
+            const wrap = document.createElement("div");
+            wrap.className = "photo-thumb";
+            const img = document.createElement("img");
+            img.src = dataUrl;
+            img.alt = `أشعة بعد العملية ${p.name} ${pi + 1}`;
+            wrap.appendChild(img);
+            wrap.addEventListener("click", () => {
+              openLightbox(dataUrl, `${p.name} — بعد العملية ${pi + 1}`, `xray-post-${p.name}-${pi + 1}.jpg`, shareText);
+            });
+            grid.appendChild(wrap);
+          });
+        }
+      }
+      });
+    }
   }
+
+  patientList.addEventListener("change", async (e) => {
+    const inp = e.target.closest('input[data-postop-photo="1"]');
+    if (!inp) return;
+    const id = inp.dataset.id;
+    const patient = patients.find((p) => p.id === id);
+    const files = [...(inp.files || [])];
+    if (!patient || !files.length) return;
+    if (!Array.isArray(patient.postOpImageIds)) patient.postOpImageIds = [];
+    showToast("جاري حفظ أشعة ما بعد العملية...");
+    for (const file of files) {
+      try {
+        const dataUrl = await compressImage(file);
+        const imgId = "post_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        await idbPutImage(imgId, dataUrl);
+        patient.postOpImageIds.push(imgId);
+      } catch {
+        showToast("تعذّر حفظ إحدى الصور");
+      }
+    }
+    touchPatient(patient);
+    savePatients();
+    renderList();
+    showToast(`تمت إضافة ${files.length} صورة بعد العملية ✓`);
+  });
 
   patientList.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-action]");
@@ -1564,11 +1905,20 @@
       showToast("تم إرجاع الحالة لليست الأحد ✓");
     } else if (action === "discharge") {
       patient.discharged = true;
+      patient.dischargeType = "stable";
       patient.dischargedAt = new Date().toISOString();
       touchPatient(patient);
       savePatients();
       renderList();
       showToast(`تم تسجيل خروج "${patient.name}" ✓`);
+    } else if (action === "discharge-dama") {
+      patient.discharged = true;
+      patient.dischargeType = "DAMA";
+      patient.dischargedAt = new Date().toISOString();
+      touchPatient(patient);
+      savePatients();
+      renderList();
+      showToast(`تم تسجيل خروج حسب الطلب (DAMA) لـ "${patient.name}"`);
     } else if (action === "toggle-pw") {
       patient.paperworkDone = !patient.paperworkDone;
       touchPatient(patient);
@@ -1610,6 +1960,8 @@
     patientAge.value = p.age || "";
     patientHgb.value = p.hgb || "";
     patientInr.value = p.inr || "";
+    medicalHistory.value = p.medicalHistory || "";
+    surgicalHistory.value = p.surgicalHistory || "";
     consultReply.value = p.consultReply || "";
     legacyConsultReplyWrap.classList.toggle("hidden", !p.consultReply);
     fractureComment.value = p.fracture || "";
@@ -1620,6 +1972,7 @@
     selectedConsults = new Set((p.consults || []).map((c) => c.name));
     consultRepliesDraft = new Map((p.consults || []).map((c) => [c.name, c.reply || ""]));
     selectedLabs = new Set((p.labs || []).map((l) => l.name));
+    selectedViruses = new Set(p.viruses || []);
     selectedMeds = new Set(p.meds || p.antibiotics || []);
     manageMedsDelete = false;
     selectedPlan = p.plan || "";
@@ -1639,6 +1992,7 @@
     renderSelectableChips(consultChips, "consults", selectedConsults);
     renderConsultRepliesForm();
     renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
+    renderVirusChips();
     renderMedChips();
     switchView("addView");
   }
@@ -1649,7 +2003,9 @@
     const ageText = p.age ? ` - ${p.age}y` : "";
     lines.push(`*${num}) ${p.name}*${ageText}`);
     if (p.fracture) lines.push(`Dx: ${p.fracture}`);
+    if ((p.viruses || []).length) lines.push(`VIROLOGY: ${p.viruses.join("/")}+`);
     if (p.plan === "Postponed") lines.push(`Status: Postponed (Paperwork)`);
+    if (p.discharged && p.dischargeType === "DAMA") lines.push(`Status: DAMA`);
     if (p.paperworkType) {
       lines.push(`Paperwork: ${paperworkLabelEn(p.paperworkType)} ${p.paperworkDone ? "✓" : "○"}`);
     }
@@ -1688,11 +2044,58 @@
     window.open(url, "_blank", "noopener,noreferrer");
   }
 
+  function buildDailyRoundSummary(list) {
+    const active = list.filter((p) => !p.discharged);
+    const header = [
+      `*DAILY ROUND SUMMARY*`,
+      `${formatDateEnglish()}`,
+      `Active Cases: *${active.length}*`,
+      "------------------------"
+    ].join("\n");
+    const blocks = active.map((p, idx) => {
+      const lines = [];
+      const ageText = p.age ? ` - ${p.age}y` : "";
+      lines.push(`*${idx + 1}) ${p.name}*${ageText}`);
+      if ((p.viruses || []).length) lines.push(`VIROLOGY: ${p.viruses.join("/")}+`);
+      if (p.fracture) lines.push(`Dx: ${p.fracture}`);
+      if (p.paperworkType) {
+        lines.push(`Paperwork: ${paperworkLabelEn(p.paperworkType)} ${p.paperworkDone ? "✓" : "○"}`);
+      } else if (p.plan === "Sunday List" || p.plan === "Emergency OR") {
+        lines.push(`Paperwork: Not started ○`);
+      }
+
+      // Lab changes (HGB / INR trend from Sunday List daily rounds)
+      const hgbTrend = [];
+      const inrTrend = [];
+      ROUND_DAYS.forEach((d) => {
+        const e = normalizeRoundEntry(p.roundChecks?.[d.key]);
+        if (e.hgb) hgbTrend.push(e.hgb);
+        if (e.inr) inrTrend.push(e.inr);
+      });
+      if (hgbTrend.length > 1) lines.push(`HGB Trend: ${hgbTrend.join(" -> ")}`);
+      else if (p.hgb) lines.push(`HGB: ${p.hgb}`);
+      if (inrTrend.length > 1) lines.push(`INR Trend: ${inrTrend.join(" -> ")}`);
+      else if (p.inr) lines.push(`INR: ${p.inr}`);
+
+      // Pending Consults / Imaging / Labs
+      const pendingImg = (p.imaging || []).filter((i) => !i.done).map((i) => i.name);
+      const pendingCon = (p.consults || []).filter((c) => !c.done).map((c) => c.name);
+      const pendingLab = (p.labs || []).filter((l) => !l.done).map((l) => l.name);
+      if (pendingImg.length) lines.push(`Pending Imaging: ${pendingImg.join(", ")} ○`);
+      if (pendingCon.length) lines.push(`Pending Consults: ${pendingCon.join(", ")} ○`);
+      if (pendingLab.length) lines.push(`Pending Labs: ${pendingLab.join(", ")} ○`);
+
+      if (p.notes) lines.push(`Notes: ${p.notes}`);
+      return lines.join("\n");
+    });
+    return `${header}\n\n${blocks.join("\n\n")}`;
+  }
+
   async function collectImageFilesForPatients(list) {
     const files = [];
     for (let pi = 0; pi < list.length; pi++) {
       const p = list[pi];
-      const ids = p.imageIds || [];
+      const ids = [...(p.imageIds || []), ...(p.postOpImageIds || [])];
       for (let ii = 0; ii < ids.length; ii++) {
         const dataUrl = await getImageWithRemoteFallback(ids[ii]);
         if (!dataUrl) continue;
@@ -1777,6 +2180,15 @@
     shareShiftOnWhatsApp(list);
   });
 
+  el("copyRoundSummaryBtn").addEventListener("click", () => {
+    const list = getFilteredPatients();
+    if (!list.some((p) => !p.discharged)) {
+      showToast("لا توجد حالات منوّمة للتجميعة");
+      return;
+    }
+    copyText(buildDailyRoundSummary(list), "تم نسخ تجميعة المرور اليومي ✓");
+  });
+
   el("copyWhatsAppBtn").addEventListener("click", () => {
     const list = getFilteredPatients();
     if (!list.length) {
@@ -1791,18 +2203,23 @@
       showToast("لا توجد حالات للتصدير");
       return;
     }
-    const headers = ["#", "الحالة", "الخطة", "ورق العملية", "الخروج", "الاسم", "السن", "الكسر", "HGB", "التحاليل", "الأدوية", "الأشعات المطلوبة", "العروض المطلوبة", "رد العرض", "المتابعة اليومية / ما بعد العملية", "ملاحظات خاصة", "وقت التسجيل"];
+    const headers = ["#", "الحالة", "الخطة", "ورق العملية", "الخروج", "متابعة العيادة (+14 يوم)", "الفيروسات", "الاسم", "السن", "الكسر", "Medical Hx", "Surgical Hx", "HGB", "INR", "التحاليل", "الأدوية", "الأشعات المطلوبة", "العروض المطلوبة", "رد العرض", "المتابعة اليومية / ما بعد العملية", "ملاحظات خاصة", "تاريخ التسجيل"];
     const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = patients.map((p, i) => [
       i + 1,
       p.urgent ? "عاجل" : "عادي",
       p.plan || "",
       p.paperworkType ? `${p.paperworkType} (${p.paperworkDone ? "جاهز" : "ناقص"})` : "",
-      p.discharged ? "تم الخروج" : "منوم",
+      p.discharged ? (p.dischargeType === "DAMA" ? "خروج حسب الطلب (DAMA)" : "تم الخروج") : "منوم",
+      p.discharged && p.dischargedAt ? formatFollowUpDate(p.dischargedAt, 14) : "",
+      (p.viruses || []).join(" / "),
       p.name,
       p.age,
       p.fracture,
+      p.medicalHistory || "",
+      p.surgicalHistory || "",
       p.hgb || "",
+      p.inr || "",
       (p.labs || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
       (p.meds || p.antibiotics || []).join(" | "),
       (p.imaging || []).map((x) => (x.done ? `${x.name} (تم)` : x.name)).join(" | "),
@@ -2089,7 +2506,10 @@
     if (!sbClient || !sbUser || !navigator.onLine) return;
     const bucket = window.ORTHO_SUPABASE_CONFIG?.bucket || "xray-images";
     const allIds = new Set();
-    patients.forEach((p) => (p.imageIds || []).forEach((id) => allIds.add(id)));
+    patients.forEach((p) => {
+      (p.imageIds || []).forEach((id) => allIds.add(id));
+      (p.postOpImageIds || []).forEach((id) => allIds.add(id));
+    });
     for (const imgId of allIds) {
       if (uploadedImageIds.has(imgId)) continue;
       const dataUrl = await idbGetImage(imgId);
@@ -2372,6 +2792,8 @@
   renderSelectableChips(imagingChips, "imaging", selectedImaging);
   renderSelectableChips(consultChips, "consults", selectedConsults);
   renderSimpleMultiChips(labChips, DEFAULT_LABS, selectedLabs);
+  renderVirusChips();
+  renderMedicalHistoryChips();
   renderMedChips();
   renderNotePresets();
   setupMicButtons();

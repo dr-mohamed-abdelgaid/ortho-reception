@@ -1215,7 +1215,10 @@ textarea {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  margin: 10px 0;
+  margin: 8px 0;
+  touch-action: none;
+  user-select: none;
+  position: relative;
 }
 
 .lightbox-body img {
@@ -1223,6 +1226,34 @@ textarea {
   max-height: 100%;
   object-fit: contain;
   border-radius: 8px;
+  transform-origin: center center;
+  transition: transform 0.08s ease-out;
+  will-change: transform;
+}
+
+.lightbox-zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.zoom-btn {
+  min-width: 48px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.zoom-btn.zoom-level {
+  min-width: 72px;
+  font-size: 0.85rem;
 }
 
 .lightbox-bar {
@@ -1390,6 +1421,137 @@ textarea {
   background: var(--primary-soft);
   border-color: var(--primary);
   color: var(--primary);
+}
+
+/* Export bar 5-button layout */
+.export-bar.export-bar-5 {
+  grid-template-columns: 1fr 1.35fr 0.75fr 0.75fr 0.75fr;
+  gap: 5px;
+}
+
+.export-btn.round-summary-btn {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #fff;
+}
+
+/* Search clear */
+.search-wrap {
+  position: relative;
+}
+
+.search-wrap input {
+  padding-inline-end: 38px;
+}
+
+.search-clear {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: var(--border);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+/* Date Group Headers */
+.day-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  margin-top: 6px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.day-group-count {
+  font-size: 0.76rem;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* Virus Alert Chip & Banner */
+.chip.virus-chip.selected {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+.virus-alert-strip {
+  margin: 0 -13px 8px;
+  padding: 5px 13px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.03em;
+}
+
+/* History block */
+.history-box {
+  margin-top: 7px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border-right: 3px solid #0284c7;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+/* DAMA & Clinic Follow-up */
+.plan-tag.dama {
+  color: #b91c1c;
+  background: var(--danger-soft);
+}
+
+.status-action-btn.dama {
+  border-color: #b91c1c;
+  background: var(--danger-soft);
+  color: #b91c1c;
+}
+
+.followup-banner {
+  margin-top: 7px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--done-soft);
+  color: var(--done);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+/* Post-Op X-ray photos compact buttons */
+.postop-photo-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.postop-photo-actions .photo-btn {
+  min-height: 38px;
+  font-size: 0.8rem;
+  padding: 4px 6px;
 }
 
 /* Patient Card */
